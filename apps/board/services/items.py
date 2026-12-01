@@ -1,0 +1,273 @@
+"""Itens do mapa: criar, editar, mover, trocar imagem e excluir (RF-040 a RF-054).
+
+Todas as funções devolvem (item, seq) e seguem o mesmo roteiro, dentro de uma transação:
+trava a mesa -> carrega o alvo -> REAUTORIZA com o estado lido do banco -> confere versão
+e limites -> grava -> incrementa `seq`. Na Fase 3 os consumers WebSocket chamam as mesmas funções.
+"""
+
+import re
+from decimal import Decimal, InvalidOperation
+
+from django.db import transaction
+from django.db.models import Max
+
+from apps.tables.models import TableMember
+
+from .. import permissions
+from ..models import Asset, ItemControl, Map, MapItem
+from .common import MAX_ITEMS_PER_MAP, bump_seq, get_active_map, lock_table
+from .errors import BoardError
+
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+TOKEN_SIZES = (1, 2, 3, 4)  # Médio, Grande, Enorme, Imenso
+MAX_OBJECT_SIZE = Decimal("100")
+EDITABLE_FIELDS = {
+    "name", "x", "y", "w", "h", "rotation", "z", "asset_id", "color",
+    "visible_to_players", "locked", "controller_ids",
+}  # fmt: skip
+
+
+# --- Validação de campos -----------------------------------------------------------------------
+
+
+def _dec(value, label: str) -> Decimal:
+    if isinstance(value, bool) or value is None:
+        raise BoardError("invalid_value", f"{label} inválido.")
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation:
+        raise BoardError("invalid_value", f"{label} inválido.") from None
+    if not number.is_finite():
+        raise BoardError("invalid_value", f"{label} inválido.")
+    return number.quantize(Decimal("0.01"))
+
+
+def _clean_name(value) -> str:
+    name = " ".join(str(value or "").split())
+    if not 1 <= len(name) <= 60:
+        raise BoardError("invalid_value", "O nome deve ter de 1 a 60 caracteres.")
+    return name
+
+
+def _clean_color(value) -> str:
+    value = (value or "").strip()
+    if value and not COLOR_RE.match(value):
+        raise BoardError("invalid_value", "Cor inválida. Use o formato #RRGGBB.")
+    return value.lower()
+
+
+def _clean_rotation(value) -> int:
+    if value not in (0, 90, 180, 270):
+        raise BoardError("invalid_value", "A rotação deve ser 0, 90, 180 ou 270.")
+    return value
+
+
+def _is_integer(value: Decimal) -> bool:
+    return value == value.to_integral_value()
+
+
+def _validate_geometry(item: MapItem, active_map: Map, *, free: bool) -> None:
+    """Tamanho por tipo e limites do mapa. `free`: posição fracionária permitida (mestre)."""
+    if item.kind == MapItem.Kind.TOKEN:
+        if item.w != item.h or not _is_integer(item.w) or int(item.w) not in TOKEN_SIZES:
+            raise BoardError(
+                "invalid_size", "Token deve ser quadrado, com 1, 2, 3 ou 4 quadrados de lado."
+            )
+        if not free and not (_is_integer(item.x) and _is_integer(item.y)):
+            raise BoardError("invalid_value", "Token deve ficar alinhado aos quadrados.")
+    else:
+        if not (0 < item.w <= MAX_OBJECT_SIZE and 0 < item.h <= MAX_OBJECT_SIZE):
+            raise BoardError("invalid_size", "Tamanho inválido (até 100 quadrados por lado).")
+    if (
+        item.x < 0
+        or item.y < 0
+        or item.x + item.w > active_map.cols
+        or (item.y + item.h > active_map.rows)
+    ):
+        raise BoardError("out_of_bounds", "O item ficaria fora do mapa.")
+
+
+def _get_asset(member: TableMember, asset_id) -> Asset:
+    try:
+        return Asset.objects.get(pk=asset_id, table_id=member.table_id)
+    except (Asset.DoesNotExist, ValueError, TypeError):
+        raise BoardError("not_found", "Imagem não encontrada.") from None
+
+
+def _set_controllers(item: MapItem, member: TableMember, ids) -> None:
+    if item.kind == MapItem.Kind.MAP_IMAGE and ids:
+        raise BoardError("invalid_value", "Imagens de mapa não têm controladores.")
+    ids = {str(i) for i in (ids or [])}
+    valid = {
+        str(pk)
+        for pk in TableMember.objects.filter(
+            table_id=member.table_id,
+            pk__in=ids,
+            role=TableMember.Role.PLAYER,
+            status=TableMember.Status.ACTIVE,
+        ).values_list("pk", flat=True)
+    }
+    if valid != ids:
+        raise BoardError("invalid_value", "Controlador inválido.")
+    item.controls.exclude(member_id__in=valid).delete()
+    existing = {str(i) for i in item.controls.values_list("member_id", flat=True)}
+    ItemControl.objects.bulk_create(ItemControl(item=item, member_id=pk) for pk in valid - existing)
+
+
+# --- Carga e autorização -----------------------------------------------------------------------
+
+
+def _load(member: TableMember, item_id) -> MapItem:
+    """Item do mapa ATIVO desta mesa, travado. Item invisível ao jogador = não encontrado."""
+    try:
+        item = (
+            MapItem.objects.select_for_update(of=("self",))
+            .select_related("map", "asset")
+            .get(pk=item_id, map__table_id=member.table_id, map__is_active=True)
+        )
+    except (MapItem.DoesNotExist, ValueError):
+        raise BoardError("not_found", "Item não encontrado.") from None
+    if not permissions.can_view_item(member, item):
+        raise BoardError("not_found", "Item não encontrado.")
+    return item
+
+
+def _check_version(item: MapItem, member: TableMember, base_version) -> None:
+    if base_version != item.version:
+        from .snapshot import serialize_item
+
+        raise BoardError(
+            "stale_version",
+            "O item mudou enquanto você mexia nele.",
+            detail={"current": serialize_item(item, member)},
+        )
+
+
+def _require_dm(member: TableMember) -> None:
+    if not permissions.can_manage_board(member):
+        raise BoardError("forbidden", "Apenas o mestre pode fazer isto.")
+
+
+def _save(item: MapItem, member: TableMember) -> tuple[MapItem, int]:
+    item.version += 1
+    item.save()
+    return item, bump_seq(member.table_id)
+
+
+# --- Operações ---------------------------------------------------------------------------------
+
+
+@transaction.atomic
+def create_item(member: TableMember, data: dict) -> tuple[MapItem, int]:
+    _require_dm(member)
+    lock_table(member.table_id)
+    active_map = get_active_map(member.table_id)
+    if active_map.items.count() >= MAX_ITEMS_PER_MAP:
+        raise BoardError("limit_reached", f"Limite de {MAX_ITEMS_PER_MAP} itens por mapa.")
+
+    kind = data.get("kind")
+    if kind not in MapItem.Kind.values:
+        raise BoardError("invalid_value", "Tipo de item inválido.")
+    w = _dec(data.get("w", 1), "Largura")
+    h = _dec(data.get("h", w if kind == MapItem.Kind.TOKEN else 1), "Altura")
+    item = MapItem(
+        map=active_map,
+        kind=kind,
+        name=_clean_name(data.get("name")),
+        x=_dec(data.get("x", 0), "x"),
+        y=_dec(data.get("y", 0), "y"),
+        w=w,
+        h=h,
+        rotation=_clean_rotation(data.get("rotation", 0)),
+        color=_clean_color(data.get("color")),
+        visible_to_players=bool(data.get("visible_to_players", True)),
+        locked=bool(data.get("locked", False)),
+    )
+    if data.get("asset_id"):
+        item.asset = _get_asset(member, data["asset_id"])
+    if kind == MapItem.Kind.MAP_IMAGE and item.asset is None:
+        raise BoardError("invalid_value", "Imagem de mapa precisa de uma imagem.")
+    if "z" in data:
+        item.z = int(data["z"])
+    else:
+        top = MapItem.objects.filter(map=active_map, kind=kind).aggregate(m=Max("z"))["m"]
+        item.z = 0 if top is None else top + 1
+    _validate_geometry(item, active_map, free=True)
+    item.save()
+    _set_controllers(item, member, data.get("controller_ids"))
+    return item, bump_seq(member.table_id)
+
+
+@transaction.atomic
+def update_item(member: TableMember, item_id, base_version, changes: dict) -> tuple[MapItem, int]:
+    _require_dm(member)
+    lock_table(member.table_id)
+    item = _load(member, item_id)
+    _check_version(item, member, base_version)
+    unknown = set(changes) - EDITABLE_FIELDS
+    if unknown:
+        raise BoardError("invalid_value", f"Campo não editável: {', '.join(sorted(unknown))}.")
+
+    if "name" in changes:
+        item.name = _clean_name(changes["name"])
+    for field in ("x", "y", "w", "h"):
+        if field in changes:
+            setattr(item, field, _dec(changes[field], field))
+    if item.kind == MapItem.Kind.TOKEN and ("w" in changes) != ("h" in changes):
+        # Token é sempre quadrado: aceita só um dos lados e copia para o outro.
+        if "w" in changes:
+            item.h = item.w
+        else:
+            item.w = item.h
+    if "rotation" in changes:
+        item.rotation = _clean_rotation(changes["rotation"])
+    if "z" in changes:
+        item.z = int(changes["z"])
+    if "color" in changes:
+        item.color = _clean_color(changes["color"])
+    if "visible_to_players" in changes:
+        item.visible_to_players = bool(changes["visible_to_players"])
+    if "locked" in changes:
+        item.locked = bool(changes["locked"])
+    if "asset_id" in changes:
+        item.asset = _get_asset(member, changes["asset_id"]) if changes["asset_id"] else None
+        if item.kind == MapItem.Kind.MAP_IMAGE and item.asset is None:
+            raise BoardError("invalid_value", "Imagem de mapa precisa de uma imagem.")
+    _validate_geometry(item, item.map, free=True)
+    if "controller_ids" in changes:
+        _set_controllers(item, member, changes["controller_ids"])
+    return _save(item, member)
+
+
+@transaction.atomic
+def move_item(member: TableMember, item_id, x, y, base_version) -> tuple[MapItem, int]:
+    lock_table(member.table_id)
+    item = _load(member, item_id)
+    # Reautoriza com o estado do banco: revogação de controle ou trava valem na hora (C4).
+    if not permissions.can_move_item(member, item):
+        raise BoardError("forbidden", "Você não pode mover este item.")
+    _check_version(item, member, base_version)
+    item.x, item.y = _dec(x, "x"), _dec(y, "y")
+    _validate_geometry(item, item.map, free=member.is_dm)
+    return _save(item, member)
+
+
+@transaction.atomic
+def set_item_image(member: TableMember, item_id, asset_id, base_version) -> tuple[MapItem, int]:
+    lock_table(member.table_id)
+    item = _load(member, item_id)
+    if not permissions.can_set_item_image(member, item):
+        raise BoardError("forbidden", "Você não pode trocar a imagem deste item.")
+    _check_version(item, member, base_version)
+    item.asset = _get_asset(member, asset_id)
+    return _save(item, member)
+
+
+@transaction.atomic
+def delete_item(member: TableMember, item_id) -> int:
+    _require_dm(member)
+    lock_table(member.table_id)
+    item = _load(member, item_id)
+    item.delete()
+    # Fase 4: limpar caster_token e affected_token_ids das áreas que referenciam o item.
+    return bump_seq(member.table_id)

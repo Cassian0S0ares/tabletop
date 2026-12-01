@@ -59,3 +59,52 @@ def login(client):
         return client
 
     return _login
+
+
+# --- Tabuleiro --------------------------------------------------------------------------------
+
+
+def png_bytes(width=16, height=16, color=(200, 30, 30)):
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (width, height), color).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@pytest.fixture
+def png():
+    return png_bytes
+
+
+@pytest.fixture
+def make_upload():
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    def _make(data=None, name="img.png", content_type="image/png"):
+        return SimpleUploadedFile(name, data if data is not None else png_bytes(), content_type)
+
+    return _make
+
+
+@pytest.fixture
+def asset(dm_member, make_upload):
+    from apps.board.services import assets
+
+    return assets.upload_asset(dm_member, make_upload())
+
+
+@pytest.fixture
+def mk_item(dm_member):
+    """Cria um item no mapa ativo como mestre. Token de 1x1 em (2,2) por padrão."""
+    from apps.board.services import items
+
+    def _mk(**kw):
+        data = {"kind": "token", "name": "Goblin", "x": 2, "y": 2, "w": 1, "h": 1}
+        data.update(kw)
+        item, _ = items.create_item(dm_member, data)
+        return item
+
+    return _mk

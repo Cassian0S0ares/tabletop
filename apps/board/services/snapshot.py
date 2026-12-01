@@ -1,0 +1,104 @@
+"""Serialização do estado da mesa para cada papel (§7.3.2 da especificação).
+
+O servidor monta o que cada papel PODE ver: jogadores nunca recebem itens ocultos nem a lista de
+controladores de itens alheios (RNF-S09).
+"""
+
+from django.urls import reverse
+
+from apps.tables.models import TableMember
+
+from .. import permissions
+from ..models import Asset, Map, MapItem
+
+
+def _num(value) -> float | int:
+    number = float(value)
+    return int(number) if number.is_integer() else number
+
+
+def asset_url(asset: Asset | None) -> str | None:
+    return reverse("board:media", args=[asset.pk]) if asset else None
+
+
+def serialize_item(item: MapItem, member: TableMember, controller_ids: set | None = None) -> dict:
+    if controller_ids is None:
+        controller_ids = {c.member_id for c in item.controls.all()}
+    ids = {str(i) for i in controller_ids}
+    data = {
+        "id": str(item.pk),
+        "kind": item.kind,
+        "name": item.name,
+        "x": _num(item.x),
+        "y": _num(item.y),
+        "w": _num(item.w),
+        "h": _num(item.h),
+        "rotation": item.rotation,
+        "z": item.z,
+        "asset_id": str(item.asset_id) if item.asset_id else None,
+        "asset_url": asset_url(item.asset) if item.asset_id else None,
+        "color": item.color,
+        "locked": item.locked,
+        "version": item.version,
+        # Conveniência para a interface; o servidor revalida em toda ação.
+        "can_move": permissions.can_move_item(member, item, controller_ids),
+        "can_set_image": permissions.can_set_item_image(member, item, controller_ids),
+    }
+    if member.is_dm:
+        data["visible_to_players"] = item.visible_to_players
+        data["controller_ids"] = sorted(ids)
+    else:
+        data["controller_ids"] = [str(member.pk)] if str(member.pk) in ids else []
+    return data
+
+
+def serialize_asset(asset: Asset, member: TableMember) -> dict:
+    return {
+        "id": str(asset.pk),
+        "url": asset_url(asset),
+        "width_px": asset.width_px,
+        "height_px": asset.height_px,
+        "uploaded_by": str(asset.uploaded_by_id),
+        "mine": asset.uploaded_by_id == member.pk,
+        "can_delete": permissions.can_delete_asset(member, asset),
+    }
+
+
+def serialize_map(m: Map) -> dict:
+    return {
+        "id": str(m.pk),
+        "name": m.name,
+        "cols": m.cols,
+        "rows": m.rows,
+        "is_active": m.is_active,
+    }
+
+
+def build_snapshot(member: TableMember) -> dict:
+    table = member.table
+    members = table.members.select_related("user").filter(status=TableMember.Status.ACTIVE)
+    active_map = Map.objects.filter(table=table, is_active=True).first()
+    items = []
+    if active_map is not None:
+        qs = active_map.items.select_related("asset").prefetch_related("controls")
+        if not member.is_dm:
+            qs = qs.filter(visible_to_players=True)
+        items = [serialize_item(i, member) for i in qs]
+    snapshot = {
+        "table": {"id": str(table.pk), "name": table.name},
+        "me": {"member_id": str(member.pk), "role": member.role},
+        "members": [
+            {"id": str(m.pk), "display_name": m.user.display_name, "role": m.role} for m in members
+        ],
+        "map": serialize_map(active_map) if active_map else None,
+        "items": items,
+        "assets": [
+            serialize_asset(a, member)
+            for a in Asset.objects.filter(table=table).select_related("uploaded_by")
+        ],
+        "areas": [],  # Fase 4
+        "seq": table.seq,
+    }
+    if member.is_dm:
+        snapshot["maps"] = [serialize_map(m) for m in Map.objects.filter(table=table)]
+    return snapshot

@@ -77,7 +77,9 @@ def create_table(user, name: str) -> Table:
         name=name.strip(), owner=user, max_players=settings.TABLE_MAX_PLAYERS
     )
     TableMember.objects.create(table=table, user=user, role=TableMember.Role.DM)
-    # Fase 2: criar aqui o mapa inicial vazio e ativo (20x15).
+    from apps.board.services.maps import create_initial_map
+
+    create_initial_map(table)
     return table
 
 
@@ -93,8 +95,12 @@ def delete_table(member: TableMember, confirmation: str) -> None:
     require_dm(member)
     if confirmation.strip() != member.table.name:
         raise ValueError("A confirmação não confere com o nome da mesa.")
-    # Fase 3: avisar conexões WS (table.closed). Fase 2: remover arquivos de mídia.
-    member.table.delete()
+    from apps.board.services.assets import purge_table_files
+
+    # Fase 3: avisar conexões WS (table.closed).
+    table = member.table
+    purge_table_files(table)
+    table.delete()
 
 
 # --- Convites ------------------------------------------------------------------------------
@@ -217,6 +223,7 @@ def remove_member(actor: TableMember, target_id) -> TableMember:
     if target.status == TableMember.Status.ACTIVE:
         target.status = TableMember.Status.REMOVED
         target.save(update_fields=["status"])
+        target.controls.all().delete()  # perde o controle dos tokens (RF-025)
         # Fase 3: fechar WebSockets do usuário e emitir member.removed.
     return target
 
@@ -227,6 +234,7 @@ def ban_member(actor: TableMember, target_id) -> TableMember:
     target = _target_member(actor, target_id)
     target.status = TableMember.Status.BANNED
     target.save(update_fields=["status"])
+    target.controls.all().delete()
     return target
 
 
@@ -246,6 +254,7 @@ def leave_table(member: TableMember) -> None:
         raise PermissionDenied("O mestre não pode sair; encerre a mesa.")
     member.status = TableMember.Status.REMOVED
     member.save(update_fields=["status"])
+    member.controls.all().delete()  # tokens ficam sem controlador (RF-027)
 
 
 def touch_access(member: TableMember) -> None:

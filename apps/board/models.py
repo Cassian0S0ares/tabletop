@@ -1,0 +1,117 @@
+import uuid
+
+from django.db import models
+from django.db.models import Q
+
+from apps.tables.models import Table, TableMember
+
+
+def asset_path(instance, filename: str) -> str:
+    return f"tables/{instance.table_id}/{filename}"
+
+
+class Asset(models.Model):
+    """Imagem enviada por um participante e já reprocessada pelo servidor."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    table = models.ForeignKey(Table, on_delete=models.CASCADE, related_name="assets")
+    uploaded_by = models.ForeignKey(TableMember, on_delete=models.CASCADE, related_name="uploads")
+    file = models.FileField(upload_to=asset_path, max_length=200)
+    content_type = models.CharField(max_length=20)
+    width_px = models.PositiveIntegerField()
+    height_px = models.PositiveIntegerField()
+    size_bytes = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["table", "sha256"], name="unique_asset_per_table"),
+        ]
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.id} ({self.content_type})"
+
+
+class Map(models.Model):
+    """Mapa em grade quadrada (1 quadrado = 1,5 m). Só um por mesa fica ativo."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    table = models.ForeignKey(Table, on_delete=models.CASCADE, related_name="maps")
+    name = models.CharField(max_length=60)
+    cols = models.PositiveSmallIntegerField()
+    rows = models.PositiveSmallIntegerField()
+    is_active = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["table"], condition=Q(is_active=True), name="unique_active_map_per_table"
+            ),
+            models.CheckConstraint(
+                condition=Q(cols__gte=1, cols__lte=100, rows__gte=1, rows__lte=100),
+                name="map_size_1_100",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class MapItem(models.Model):
+    class Kind(models.TextChoices):
+        MAP_IMAGE = "map_image", "Imagem de mapa"
+        TOKEN = "token", "Token"
+        OBJECT = "object", "Objeto"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    map = models.ForeignKey(Map, on_delete=models.CASCADE, related_name="items")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    name = models.CharField(max_length=60)
+    # Posição do canto superior esquerdo e tamanho, em quadrados.
+    x = models.DecimalField(max_digits=7, decimal_places=2)
+    y = models.DecimalField(max_digits=7, decimal_places=2)
+    w = models.DecimalField(max_digits=7, decimal_places=2)
+    h = models.DecimalField(max_digits=7, decimal_places=2)
+    rotation = models.PositiveSmallIntegerField(default=0)
+    z = models.IntegerField(default=0)
+    asset = models.ForeignKey(
+        Asset, null=True, blank=True, on_delete=models.PROTECT, related_name="items"
+    )
+    color = models.CharField(max_length=7, blank=True, default="")
+    visible_to_players = models.BooleanField(default=True)
+    locked = models.BooleanField(default=False)
+    # Controle otimista de concorrência: +1 a cada alteração.
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["map"])]
+        constraints = [
+            models.CheckConstraint(condition=Q(w__gt=0, h__gt=0), name="item_size_positive"),
+            models.CheckConstraint(
+                condition=Q(rotation__in=[0, 90, 180, 270]), name="item_rotation_valid"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.kind})"
+
+
+class ItemControl(models.Model):
+    """Quais jogadores podem mover um item."""
+
+    item = models.ForeignKey(MapItem, on_delete=models.CASCADE, related_name="controls")
+    member = models.ForeignKey(TableMember, on_delete=models.CASCADE, related_name="controls")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["item", "member"], name="unique_item_control"),
+        ]
+
+    def __str__(self):
+        return f"{self.member_id} controla {self.item_id}"

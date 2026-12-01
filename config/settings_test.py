@@ -1,6 +1,8 @@
 """Configuração usada nos testes: isolada do .env (nunca toca o banco remoto)."""
 
 import os
+import tempfile
+from pathlib import Path
 
 import dj_database_url
 
@@ -17,3 +19,5 @@ CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 STORAGES["staticfiles"] = {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}  # noqa: F405
+
+MEDIA_ROOT = Path(tempfile.mkdtemp(prefix="tabletop-test-media-"))

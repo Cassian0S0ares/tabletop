@@ -6,7 +6,7 @@
   <span class="badge {% if member.is_dm %}badge-dm{% endif %}">{{ member.get_role_display }}</span>
 </div>
 
-<div class="card muted">O mapa e os itens chegam nas próximas fases. Por enquanto, gerencie a mesa e os participantes.</div>
+<a class="btn" href="{% url 'board:page' table.pk %}">Abrir o mapa</a>
 
 <h2>Participantes ({{ player_count }}/{{ table.max_players }} jogadores)</h2>
 <div class="card">
