@@ -29,7 +29,9 @@ def _dm_or_403(request, table_id) -> TableMember:
     try:
         return services.require_dm(member)
     except PermissionDenied:
-        logger.warning("Negado: usuário %s tentou ação de mestre na mesa %s", request.user.pk, table_id)
+        logger.warning(
+            "Negado: usuário %s tentou ação de mestre na mesa %s", request.user.pk, table_id
+        )
         raise
 
 
@@ -171,7 +173,9 @@ def _member_action(request, table_id, member_id, action, success_message):
 @login_required
 @require_POST
 def member_remove(request, table_id, member_id):
-    return _member_action(request, table_id, member_id, services.remove_member, "Participante removido.")
+    return _member_action(
+        request, table_id, member_id, services.remove_member, "Participante removido."
+    )
 
 
 @login_required
@@ -184,7 +188,11 @@ def member_ban(request, table_id, member_id):
 @require_POST
 def member_unban(request, table_id, member_id):
     return _member_action(
-        request, table_id, member_id, services.unban_member, "Banimento desfeito. Ele precisa de um convite para voltar."
+        request,
+        table_id,
+        member_id,
+        services.unban_member,
+        "Banimento desfeito. Ele precisa de um convite para voltar.",
     )
 
 

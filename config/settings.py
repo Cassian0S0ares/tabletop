@@ -99,6 +99,8 @@ else:
 # --- Autenticação ---
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["apps.accounts.backends.EmailBackend"]
+# A unicidade do e-mail é garantida por UniqueConstraint(Lower("email")), que o check não enxerga.
+SILENCED_SYSTEM_CHECKS = ["auth.W004"]
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "tables:list"
 LOGOUT_REDIRECT_URL = "accounts:login"

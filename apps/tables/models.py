@@ -62,6 +62,9 @@ class TableMember(models.Model):
         ]
         indexes = [models.Index(fields=["user", "status"])]
 
+    def __str__(self):
+        return f"{self.user} @ {self.table} ({self.role})"
+
     @property
     def is_dm(self) -> bool:
         return self.role == self.Role.DM
@@ -69,9 +72,6 @@ class TableMember(models.Model):
     @property
     def is_active(self) -> bool:
         return self.status == self.Status.ACTIVE
-
-    def __str__(self):
-        return f"{self.user} @ {self.table} ({self.role})"
 
 
 class Invite(models.Model):
@@ -85,6 +85,9 @@ class Invite(models.Model):
     uses = models.PositiveIntegerField(default=0)
     revoked_at = models.DateTimeField(null=True, blank=True)
 
+    def __str__(self):
+        return self.code
+
     def is_usable(self, now=None) -> bool:
         now = now or timezone.now()
         if self.revoked_at is not None:
@@ -92,6 +95,3 @@ class Invite(models.Model):
         if self.expires_at is not None and now >= self.expires_at:
             return False
         return not (self.max_uses is not None and self.uses >= self.max_uses)
-
-    def __str__(self):
-        return self.code

@@ -56,7 +56,9 @@ class EmailLoginForm(forms.Form):
         data = super().clean()
         email, password = data.get("email"), data.get("password")
         if email and password:
-            self.user = authenticate(self.request, username=email.strip().lower(), password=password)
+            self.user = authenticate(
+                self.request, username=email.strip().lower(), password=password
+            )
             if self.user is None:
                 raise forms.ValidationError("E-mail ou senha incorretos.")
         return data

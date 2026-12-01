@@ -26,9 +26,13 @@ def signup(request):
         user = form.save()
         services.send_verification_email(user, request)
         login(request, user, backend="apps.accounts.backends.EmailBackend")
-        messages.success(request, "Conta criada! Enviamos um link de confirmação para o seu e-mail.")
+        messages.success(
+            request, "Conta criada! Enviamos um link de confirmação para o seu e-mail."
+        )
         return redirect(_safe_next(request, reverse("accounts:verification-pending")))
-    return render(request, "accounts/signup.html", {"form": form, "next": request.GET.get("next", "")})
+    return render(
+        request, "accounts/signup.html", {"form": form, "next": request.GET.get("next", "")}
+    )
 
 
 def login_view(request):
@@ -38,7 +42,9 @@ def login_view(request):
     if request.method == "POST" and form.is_valid():
         login(request, form.get_user(), backend="apps.accounts.backends.EmailBackend")
         return redirect(_safe_next(request, reverse("tables:list")))
-    return render(request, "accounts/login.html", {"form": form, "next": request.GET.get("next", "")})
+    return render(
+        request, "accounts/login.html", {"form": form, "next": request.GET.get("next", "")}
+    )
 
 
 @require_POST

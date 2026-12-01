@@ -63,7 +63,9 @@ def require_dm(member: TableMember | None) -> TableMember:
 
 
 def active_player_count(table: Table) -> int:
-    return table.members.filter(role=TableMember.Role.PLAYER, status=TableMember.Status.ACTIVE).count()
+    return table.members.filter(
+        role=TableMember.Role.PLAYER, status=TableMember.Status.ACTIVE
+    ).count()
 
 
 # --- Mesas ---------------------------------------------------------------------------------
@@ -71,7 +73,9 @@ def active_player_count(table: Table) -> int:
 
 @transaction.atomic
 def create_table(user, name: str) -> Table:
-    table = Table.objects.create(name=name.strip(), owner=user, max_players=settings.TABLE_MAX_PLAYERS)
+    table = Table.objects.create(
+        name=name.strip(), owner=user, max_players=settings.TABLE_MAX_PLAYERS
+    )
     TableMember.objects.create(table=table, user=user, role=TableMember.Role.DM)
     # Fase 2: criar aqui o mapa inicial vazio e ativo (20x15).
     return table
@@ -104,7 +108,9 @@ def active_invite(table: Table) -> Invite | None:
 
 
 @transaction.atomic
-def create_invite(member: TableMember, *, validity_days: int | None = None, max_uses=None) -> Invite:
+def create_invite(
+    member: TableMember, *, validity_days: int | None = None, max_uses=None
+) -> Invite:
     """Gera um novo convite e revoga os anteriores (um convite ativo por mesa)."""
     require_dm(member)
     now = timezone.now()
@@ -132,9 +138,11 @@ def revoke_invite(member: TableMember) -> int:
 
 
 def find_invite(raw_code: str) -> Invite | None:
-    return Invite.objects.select_related("table", "table__owner").filter(
-        code=normalize_code(raw_code)
-    ).first()
+    return (
+        Invite.objects.select_related("table", "table__owner")
+        .filter(code=normalize_code(raw_code))
+        .first()
+    )
 
 
 def invite_problem(invite: Invite | None) -> str | None:
