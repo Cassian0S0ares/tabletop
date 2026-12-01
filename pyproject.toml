@@ -11,3 +11,7 @@ DJANGO_SETTINGS_MODULE = "config.settings_test"
 python_files = ["test_*.py"]
 testpaths = ["tests"]
 addopts = "-q"
+filterwarnings = [
+    "ignore:No directory at.*staticfiles:UserWarning",
+    "ignore::DeprecationWarning:daphne",
+]
