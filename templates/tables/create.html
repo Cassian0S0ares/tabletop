@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Nova mesa{% endblock %}
+{% block content %}
+<h1>Nova mesa</h1>
+<form method="post" class="card" novalidate>{% csrf_token %}
+  {{ form.as_p }}
+  <button class="btn" type="submit">Criar mesa</button>
+</form>
+{% endblock %}

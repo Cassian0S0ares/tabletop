@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Entrar na mesa{% endblock %}
+{% block content %}
+<h1>Entrar na mesa “{{ table.name }}”?</h1>
+<form method="post" class="card">{% csrf_token %}
+  <p>Mestre: <strong>{{ table.owner.display_name }}</strong></p>
+  <div class="row">
+    <button class="btn" type="submit">Entrar na mesa</button>
+    <a class="btn btn-ghost" href="{% url 'tables:list' %}">Cancelar</a>
+  </div>
+</form>
+{% endblock %}

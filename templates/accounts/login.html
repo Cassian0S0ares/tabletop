@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Entrar{% endblock %}
+{% block content %}
+<h1>Entrar</h1>
+<form method="post" class="card" novalidate>{% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  {{ form.as_p }}
+  <button class="btn" type="submit">Entrar</button>
+</form>
+<p class="muted">
+  <a href="{% url 'accounts:password-reset' %}">Esqueci a senha</a> ·
+  <a href="{% url 'accounts:signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Criar conta</a>
+</p>
+{% endblock %}

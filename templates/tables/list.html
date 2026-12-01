@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Minhas mesas{% endblock %}
+{% block content %}
+<div class="row between">
+  <h1>Minhas mesas</h1>
+  <div class="row">
+    <a class="btn btn-ghost" href="{% url 'tables:join-code' %}">Entrar com código</a>
+    <a class="btn" href="{% url 'tables:create' %}">Nova mesa</a>
+  </div>
+</div>
+{% for m in memberships %}
+  <a class="card row between" href="{% url 'tables:detail' m.table_id %}" style="text-decoration:none;color:inherit">
+    <strong>{{ m.table.name }}</strong>
+    <span class="badge {% if m.is_dm %}badge-dm{% endif %}">{{ m.get_role_display }}</span>
+  </a>
+{% empty %}
+  <div class="card muted">Você ainda não participa de nenhuma mesa. Crie uma ou entre com um código de convite.</div>
+{% endfor %}
+{% endblock %}

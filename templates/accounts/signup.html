@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Criar conta{% endblock %}
+{% block content %}
+<h1>Criar conta</h1>
+<form method="post" class="card" novalidate>{% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  {{ form.as_p }}
+  <button class="btn" type="submit">Criar conta</button>
+</form>
+<p class="muted">Já tem conta? <a href="{% url 'accounts:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Entrar</a></p>
+{% endblock %}

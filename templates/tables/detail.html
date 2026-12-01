@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ table.name }}{% endblock %}
+{% block content %}
+<div class="row between">
+  <h1>{{ table.name }}</h1>
+  <span class="badge {% if member.is_dm %}badge-dm{% endif %}">{{ member.get_role_display }}</span>
+</div>
+
+<div class="card muted">O mapa e os itens chegam nas próximas fases. Por enquanto, gerencie a mesa e os participantes.</div>
+
+<h2>Participantes ({{ player_count }}/{{ table.max_players }} jogadores)</h2>
+<div class="card">
+  <ul class="list">
+    {% for m in active_members %}
+      <li>
+        <span>{{ m.user.display_name }} <span class="badge {% if m.is_dm %}badge-dm{% endif %}">{{ m.get_role_display }}</span></span>
+        {% if member.is_dm and not m.is_dm %}
+          <span class="row">
+            <form class="inline" method="post" action="{% url 'tables:member-remove' table.pk m.pk %}">{% csrf_token %}
+              <button class="btn btn-ghost btn-sm" type="submit">Remover</button></form>
+            <form class="inline" method="post" action="{% url 'tables:member-ban' table.pk m.pk %}">{% csrf_token %}
+              <button class="btn btn-danger btn-sm" type="submit">Banir</button></form>
+          </span>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+</div>
+
+{% if member.is_dm %}
+  <h2>Convite</h2>
+  <div class="card">
+    {% if invite %}
+      <p class="muted small">Código (vale até {{ invite.expires_at|date:"d/m/Y H:i" }}):</p>
+      <p><span class="code">{{ invite.code }}</span></p>
+      <p class="small">Link: <a href="{% url 'tables:join' invite.code %}">{{ request.scheme }}://{{ request.get_host }}{% url 'tables:join' invite.code %}</a></p>
+      <div class="row">
+        <form class="inline" method="post" action="{% url 'tables:invite-create' table.pk %}">{% csrf_token %}
+          <button class="btn btn-ghost" type="submit">Gerar novo (revoga o atual)</button></form>
+        <form class="inline" method="post" action="{% url 'tables:invite-revoke' table.pk %}">{% csrf_token %}
+          <button class="btn btn-ghost" type="submit">Revogar</button></form>
+      </div>
+    {% else %}
+      <p class="muted">Nenhum convite ativo.</p>
+      <form method="post" action="{% url 'tables:invite-create' table.pk %}">{% csrf_token %}
+        <button class="btn" type="submit">Gerar convite</button></form>
+    {% endif %}
+  </div>
+
+  {% if banned_members %}
+    <h2>Banidos</h2>
+    <div class="card"><ul class="list">
+      {% for m in banned_members %}
+        <li><span>{{ m.user.display_name }}</span>
+          <form class="inline" method="post" action="{% url 'tables:member-unban' table.pk m.pk %}">{% csrf_token %}
+            <button class="btn btn-ghost btn-sm" type="submit">Desfazer banimento</button></form></li>
+      {% endfor %}
+    </ul></div>
+  {% endif %}
+
+  <h2>Configurações</h2>
+  <form class="card row" method="post" action="{% url 'tables:rename' table.pk %}">{% csrf_token %}
+    <input type="text" name="name" value="{{ table.name }}" required minlength="3" maxlength="60" aria-label="Nome da mesa" style="flex:1;min-width:180px">
+    <button class="btn" type="submit">Renomear</button>
+  </form>
+  <a class="btn btn-danger" href="{% url 'tables:delete' table.pk %}">Encerrar mesa…</a>
+{% else %}
+  <form method="post" action="{% url 'tables:leave' table.pk %}" onsubmit="return confirm('Sair desta mesa?')">{% csrf_token %}
+    <button class="btn btn-ghost" type="submit">Sair da mesa</button>
+  </form>
+{% endif %}
+{% endblock %}

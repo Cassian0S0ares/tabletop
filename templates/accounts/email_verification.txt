@@ -1,0 +1,6 @@
+Olá, {{ user.display_name }}!
+
+Confirme seu e-mail para usar o Tabletop:
+{{ url }}
+
+O link vale por 3 dias. Se você não criou esta conta, ignore esta mensagem.

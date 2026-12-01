@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Tabletop{% endblock %} — Tabletop</title>
+  {% load static %}
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{% url 'tables:list' %}">🎲 Tabletop</a>
+    <nav>
+      {% if user.is_authenticated %}
+        <span class="who">{{ user.display_name }}</span>
+        <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
+          <button class="btn btn-ghost" type="submit">Sair</button>
+        </form>
+      {% else %}
+        <a class="btn btn-ghost" href="{% url 'accounts:login' %}">Entrar</a>
+        <a class="btn" href="{% url 'accounts:signup' %}">Criar conta</a>
+      {% endif %}
+    </nav>
+  </header>
+
+  {% if user.is_authenticated and not user.email_verified %}
+    <div class="banner">
+      Confirme seu e-mail para criar ou entrar em mesas.
+      <a href="{% url 'accounts:verification-pending' %}">Reenviar link</a>
+    </div>
+  {% endif %}
+
+  <main class="container">
+    {% if messages %}
+      <ul class="messages" role="status">
+        {% for message in messages %}<li class="msg msg-{{ message.tags }}">{{ message }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,78 @@
+from django.contrib import messages
+from django.contrib.auth import login, logout
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+
+from . import services
+from .forms import EmailLoginForm, SignUpForm
+
+
+def _safe_next(request, default: str) -> str:
+    target = request.POST.get("next") or request.GET.get("next") or ""
+    allowed = url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    )
+    return target if target and allowed else default
+
+
+def signup(request):
+    if request.user.is_authenticated:
+        return redirect("tables:list")
+    form = SignUpForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = form.save()
+        services.send_verification_email(user, request)
+        login(request, user, backend="apps.accounts.backends.EmailBackend")
+        messages.success(request, "Conta criada! Enviamos um link de confirmação para o seu e-mail.")
+        return redirect(_safe_next(request, reverse("accounts:verification-pending")))
+    return render(request, "accounts/signup.html", {"form": form, "next": request.GET.get("next", "")})
+
+
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect("tables:list")
+    form = EmailLoginForm(request, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        login(request, form.get_user(), backend="apps.accounts.backends.EmailBackend")
+        return redirect(_safe_next(request, reverse("tables:list")))
+    return render(request, "accounts/login.html", {"form": form, "next": request.GET.get("next", "")})
+
+
+@require_POST
+def logout_view(request):
+    logout(request)
+    return redirect("accounts:login")
+
+
+def verify_email(request, token: str):
+    user = services.read_token(token)
+    if user is None:
+        return render(request, "accounts/verification_failed.html", status=400)
+    services.mark_verified(user)
+    messages.success(request, "E-mail confirmado. Tudo certo!")
+    if request.user.is_authenticated:
+        return redirect("tables:list")
+    return redirect("accounts:login")
+
+
+@login_required
+def verification_pending(request):
+    if request.user.email_verified:
+        return redirect("tables:list")
+    return render(request, "accounts/verification_pending.html")
+
+
+@login_required
+@require_POST
+def resend_verification(request):
+    if request.user.email_verified:
+        return redirect("tables:list")
+    try:
+        services.send_verification_email(request.user, request, enforce_interval=True)
+        messages.success(request, "Link reenviado. Confira sua caixa de entrada.")
+    except services.ResendTooSoon as exc:
+        messages.error(request, f"Aguarde {exc.wait_seconds} s para reenviar.")
+    return redirect("accounts:verification-pending")
