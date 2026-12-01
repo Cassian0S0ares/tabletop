@@ -200,3 +200,42 @@ def test_member_removed_loses_api_access(
     table_services.remove_member(dm_member, player_member.pk)
     login(player_user)
     assert client.get(reverse("board:api-state", args=[table.pk])).status_code == 404
+
+
+# --- Página do tabuleiro -------------------------------------------------------------------------
+
+
+def test_board_page_embeds_role_specific_snapshot(
+    client, login, dm_user, player_user, player_member, table, mk_item
+):
+    from django.urls import reverse
+
+    mk_item(name="Emboscada Secreta", visible_to_players=False)
+    mk_item(name="Goblin Visivel", x=4, y=4)
+    url = reverse("board:page", args=[table.pk])
+
+    login(player_user)
+    html = client.get(url).content.decode()
+    assert "snapshot-data" in html and "Goblin Visivel" in html
+    assert "Emboscada Secreta" not in html  # item oculto nunca chega ao navegador do jogador
+
+    login(dm_user)
+    html = client.get(url).content.decode()
+    assert "Emboscada Secreta" in html and "Goblin Visivel" in html
+
+
+def test_board_page_escapes_names_in_embedded_json(client, login, dm_user, table, mk_item):
+    from django.urls import reverse
+
+    mk_item(name="</script><script>alert(1)</script>")
+    login(dm_user)
+    html = client.get(reverse("board:page", args=[table.pk])).content.decode()
+    assert "</script><script>alert(1)" not in html  # json_script escapa "<", ">" e "&"
+
+
+def test_static_modules_exist():
+    from django.contrib.staticfiles import finders
+
+    for name in ("main", "api", "dom", "input", "panel", "render", "state"):
+        assert finders.find(f"js/board/{name}.js"), name
+    assert finders.find("css/board.css")

@@ -1,0 +1,53 @@
+html, body.board-body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+.board-body { display: flex; flex-direction: column; }
+.board-top { display: flex; align-items: center; gap: 6px; padding: 6px 10px; padding-top: max(6px, env(safe-area-inset-top));
+  background: var(--panel); border-bottom: 1px solid var(--line); min-height: 48px; }
+.board-top .btn { min-width: 44px; min-height: 40px; }
+.board-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 28vw; }
+.spacer { flex: 1; }
+.board-main { flex: 1; display: flex; min-height: 0; position: relative; }
+#board { flex: 1; width: 100%; min-width: 0; display: block; background: #0d0f14;
+  touch-action: none; /* Pointer Events cuidam de arrastar e pinçar */ user-select: none; -webkit-user-select: none; cursor: grab; }
+#board.dragging { cursor: grabbing; }
+.panel { width: 360px; max-width: 100%; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line);
+  padding: 12px; display: none; }
+.panel.open { display: block; }
+.panel h3 { margin: 16px 0 6px; font-size: 1rem; }
+.panel h3:first-child { margin-top: 0; }
+.tabs { display: flex; gap: 4px; margin-bottom: 12px; overflow-x: auto; }
+.tab { flex: 1; min-height: 40px; background: transparent; color: var(--muted); border: 1px solid var(--line);
+  border-radius: 8px; font: inherit; cursor: pointer; white-space: nowrap; padding: 0 10px; }
+.tab[aria-selected=true] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.field { margin-bottom: 10px; }
+.field label { margin-bottom: 2px; }
+.panel input[type=text], .panel input[type=number], .panel select { width: 100%; min-height: 40px; padding: 6px 10px;
+  background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.panel input[type=color] { width: 56px; height: 40px; padding: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.panel .check { display: flex; align-items: center; gap: 8px; min-height: 36px; color: var(--text); margin: 0; }
+.panel .check input { width: 20px; height: 20px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.item-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 8px; margin-bottom: 4px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.item-row[aria-current=true] { border-color: var(--accent); background: #241f3d; }
+.item-row .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.thumb { position: relative; aspect-ratio: 1; border: 2px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg);
+  padding: 0; cursor: pointer; color: var(--muted); font-size: .75rem; }
+.thumb[aria-pressed=true] { border-color: var(--accent); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb .del { position: absolute; top: 2px; right: 2px; min-width: 28px; min-height: 28px; border-radius: 6px; border: 0;
+  background: rgba(0,0,0,.7); color: #fff; cursor: pointer; }
+.card-inner { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+.toast { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 90vw;
+  background: #2a2f3d; border: 1px solid var(--line); color: var(--text); padding: 10px 14px; border-radius: 10px; opacity: 0;
+  pointer-events: none; transition: opacity .2s; z-index: 50; }
+.toast.show { opacity: 1; } .toast.error { border-color: var(--danger); }
+
+@media (max-width: 767px) {
+  .board-title { max-width: 22vw; } .board-role { display: none; }
+  /* Painel vira "bottom sheet": a barra do mapa continua acessível. */
+  .panel { position: fixed; left: 0; right: 0; bottom: 0; width: auto; max-height: 55dvh; border-left: 0;
+    border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding-bottom: max(12px, env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 24px rgba(0,0,0,.4); z-index: 20; }
+  .panel .btn { width: auto; }
+}

@@ -1,0 +1,75 @@
+// Estado local do tabuleiro. A fonte da verdade é o servidor: este objeto só guarda o último
+// estado recebido (snapshot + respostas) e preferências locais (zoom, grade).
+
+export const SCALE_MIN = 8; // pixels por quadrado
+export const SCALE_MAX = 140;
+export const KIND_ORDER = { map_image: 0, object: 1, token: 2 };
+
+export function createStore(snapshot) {
+  const listeners = new Set();
+  const store = {
+    isDm: snapshot.me.role === "dm",
+    me: snapshot.me,
+    members: [],
+    map: null,
+    maps: [],
+    assets: [],
+    items: new Map(),
+    seq: 0,
+    selectedId: null,
+    view: { scale: 40, ox: 0, oy: 0 },
+    showGrid: localStorage.getItem("tt.grid") !== "0",
+    editBackground: false, // permite arrastar imagens de fundo (só mestre)
+    freeMove: false, // mestre: movimento sem encaixar na grade
+    drag: null, // { id, x, y, tx, ty } enquanto arrasta
+    pending: new Set(), // itens com movimento aguardando o servidor
+
+    load(snap) {
+      this.me = snap.me;
+      this.isDm = snap.me.role === "dm";
+      this.members = snap.members || [];
+      this.map = snap.map;
+      this.maps = snap.maps || [];
+      this.assets = snap.assets || [];
+      this.items = new Map((snap.items || []).map((i) => [i.id, i]));
+      this.seq = snap.seq ?? 0;
+      if (!this.items.has(this.selectedId)) this.selectedId = null;
+      this.drag = null;
+      this.pending.clear();
+    },
+    sortedItems() {
+      return [...this.items.values()].sort(
+        (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.z - b.z || a.name.localeCompare(b.name),
+      );
+    },
+    selected() {
+      return this.items.get(this.selectedId) || null;
+    },
+    myTokens() {
+      return this.sortedItems().filter((i) => i.can_move && i.kind !== "map_image");
+    },
+    upsertItem(item) {
+      this.items.set(item.id, item);
+    },
+    removeItem(id) {
+      this.items.delete(id);
+      if (this.selectedId === id) this.selectedId = null;
+    },
+    asset(id) {
+      return this.assets.find((a) => a.id === id) || null;
+    },
+    memberName(id) {
+      return this.members.find((m) => m.id === id)?.display_name || "?";
+    },
+    // "view": só redesenha o canvas. "data": também refaz o painel.
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    changed(kind = "data") {
+      listeners.forEach((fn) => fn(kind));
+    },
+  };
+  store.load(snapshot);
+  return store;
+}

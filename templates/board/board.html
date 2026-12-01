@@ -1,1 +1,34 @@
-{% extends "base.html" %}{% block content %}<h1>Mapa</h1>{% endblock %}
+{% load static %}<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{{ table.name }} — Mapa — Tabletop</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/board.css' %}">
+</head>
+<body class="board-body" data-api="{% url 'board:api-state' table.pk %}" data-csrf="{{ csrf_token }}">
+  <header class="board-top">
+    <a class="btn btn-ghost btn-sm" href="{% url 'tables:detail' table.pk %}" aria-label="Voltar para a mesa">←</a>
+    <strong class="board-title">{{ table.name }}</strong>
+    <span class="board-role badge {% if member.is_dm %}badge-dm{% endif %}">{{ member.get_role_display }}</span>
+    <span class="spacer"></span>
+    <button class="btn btn-ghost btn-sm" id="btn-center" type="button" title="Centralizar no meu token">◎</button>
+    <button class="btn btn-ghost btn-sm" id="btn-zoom-out" type="button" aria-label="Diminuir zoom">−</button>
+    <button class="btn btn-ghost btn-sm" id="btn-zoom-in" type="button" aria-label="Aumentar zoom">+</button>
+    <button class="btn btn-ghost btn-sm" id="btn-fit" type="button" title="Ajustar o mapa à tela">⤢</button>
+    <button class="btn btn-ghost btn-sm" id="btn-grid" type="button" aria-pressed="true" title="Mostrar/ocultar grade (G)">▦</button>
+    <button class="btn btn-ghost btn-sm" id="btn-refresh" type="button" title="Atualizar estado">↻</button>
+    <button class="btn btn-sm" id="btn-panel" type="button" aria-expanded="false" aria-controls="panel">Painel</button>
+  </header>
+
+  <div class="board-main">
+    <canvas id="board" aria-label="Mapa da mesa. Itens também estão listados no painel."></canvas>
+    <aside id="panel" class="panel" aria-label="Painel"></aside>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  {{ snapshot|json_script:"snapshot-data" }}
+  <script type="module" src="{% static 'js/board/main.js' %}"></script>
+</body>
+</html>
