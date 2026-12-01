@@ -10,7 +10,7 @@ sincronização em tempo real entre mestre e jogadores. Especificação completa
 |---|---|---|
 | 0 | Fundação (projeto, CI, banco, `/saude/`) | feita |
 | 1 | Contas, mesas e convites | feita |
-| 2 | Mapa, itens e painel do mestre | a fazer |
+| 2 | Mapa, itens e painel do mestre | feita (sem tempo real: outros veem as mudanças ao atualizar ↻) |
 | 3 | Tempo real e movimentação | a fazer |
 | 4 | Áreas de efeito | a fazer |
 | 5 | Acabamento e entrega | a fazer |
@@ -56,8 +56,9 @@ PostgreSQL, defina `TEST_DATABASE_URL`. O CI (GitHub Actions) faz isso.
 config/          settings, urls, asgi
 apps/accounts/   usuário (login por e-mail), verificação de e-mail
 apps/tables/     mesas, participantes, convites (regras em services.py)
+apps/board/      mapas, itens, imagens (services/, permissions.py, api.py)
 apps/core/       /saude/
-templates/ static/ tests/ docs/
+templates/ static/ (js/board = tabuleiro em canvas) tests/ docs/
 ```
 
 As regras de negócio e de autorização ficam em `services.py`, e as views só chamam os serviços.
