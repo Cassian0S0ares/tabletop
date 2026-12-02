@@ -36,11 +36,17 @@ async function attempt(fn) {
 }
 
 // --- Arrasto ao vivo ---------------------------------------------------------------------------
-const LIVE_INTERVAL = 60; // ms
+// O caminho vai pelo WebSocket (sem banco, ~25 vezes por segundo). Só a posição FINAL é
+// gravada, pelo HTTP, quando a pessoa solta o item.
+const LIVE_INTERVAL = 40; // ms
+let liveSocket = null;
 let liveTimer = null;
 let livePending = null;
 let lastSent = 0;
-let liveChain = Promise.resolve(); // envios em fila: cada um usa a versão devolvida pelo anterior
+
+function sendLive(message) {
+  if (liveSocket?.readyState === 1) liveSocket.send(JSON.stringify(message));
+}
 
 function flushLive() {
   liveTimer = null;
@@ -48,37 +54,20 @@ function flushLive() {
   const move = livePending;
   livePending = null;
   lastSent = Date.now();
-  liveChain = liveChain.then(() => sendLive(move));
+  sendLive({ type: "drag", ...move });
 }
 
-async function sendLive({ id, x, y }) {
-  const item = store.items.get(id);
-  if (!item || (Number(item.x) === x && Number(item.y) === y)) return;
-  try {
-    const result = await api.moveItem(id, x, y, item.version);
-    store.items.set(id, result.item);
-    store.seq = result.seq;
-  } catch (error) {
-    if (error instanceof ApiError && error.code === "stale_version" && error.detail.current) {
-      store.items.set(id, error.detail.current); // outra pessoa mexeu junto: segue o estado do servidor
-    } else if (error instanceof ApiError && error.status !== 0) {
-      toast(describe(error), true);
-      await reloadState();
-    }
-  }
-}
-
-async function settleLive() {
-  if (liveTimer) {
-    clearTimeout(liveTimer);
-    flushLive();
-  }
-  await liveChain;
+function stopLive(id) {
+  clearTimeout(liveTimer);
+  liveTimer = null;
+  livePending = null;
+  sendLive({ type: "drag_end", id });
 }
 
 // --- Tempo real (WebSocket) -------------------------------------------------------------------
 function applyRemoteItem(item, map) {
   if (store.drag?.id === item.id || store.resize?.id === item.id) return; // eu mesmo estou mexendo
+  store.remote.delete(item.id); // chegou a posição gravada: some o movimento provisório
   if (map && store.map && map.id !== store.map.id) return void reloadState();
   const current = store.items.get(item.id);
   if (current && item.version < current.version) return; // evento atrasado
@@ -100,6 +89,7 @@ function connectLive() {
 
   const open = () => {
     socket = new WebSocket(url);
+    liveSocket = socket;
     socket.onopen = () => {
       attempts = 0;
       if (wasConnected) reloadState(); // pode ter perdido eventos enquanto estava fora
@@ -110,10 +100,21 @@ function connectLive() {
     socket.onmessage = (event) => {
       const msg = JSON.parse(event.data);
       if (msg.type === "item") applyRemoteItem(msg.item, msg.map);
+      else if (msg.type === "drag") {
+        const item = store.items.get(msg.id);
+        if (!item || store.drag?.id === msg.id) return;
+        const e = store.remote.get(msg.id);
+        if (e) Object.assign(e, { tx: msg.x, ty: msg.y });
+        else store.remote.set(msg.id, { x: item.x, y: item.y, tx: msg.x, ty: msg.y });
+        store.changed("view");
+      } else if (msg.type === "drag_end") {
+        if (store.remote.delete(msg.id)) store.changed("view");
+      }
       else if (msg.type === "removed" && store.items.has(msg.id)) {
         store.removeItem(msg.id);
         store.changed("data");
       } else if (msg.type === "reload") reloadState();
+      if (msg.type === "removed") store.remote.delete(msg.id);
     };
     socket.onclose = (event) => {
       if (event.code === 4401 || event.code === 4404) return; // sem acesso: não insiste
@@ -158,8 +159,15 @@ const actions = {
   },
 
   async commitMove(item, x, y) {
-    await settleLive(); // termina os envios do arrasto antes do envio final
-    item = store.items.get(item.id) || item;
+    const id = item.id;
+    try {
+      await actions.persistMove(item, x, y);
+    } finally {
+      stopLive(id); // os outros param de mostrar o arrasto provisório e usam a posição gravada
+    }
+  },
+
+  async persistMove(item, x, y) {
     if (Number(item.x) === x && Number(item.y) === y) return store.changed("view");
     const previous = { x: item.x, y: item.y };
     store.pending.add(item.id);
@@ -447,11 +455,7 @@ mapFile.addEventListener("change", () => {
 });
 
 document.getElementById("btn-grid").setAttribute("aria-pressed", String(store.showGrid));
-// Desktop: o painel começa aberto; no celular, fechado (folha inferior).
-if (window.matchMedia("(min-width: 768px)").matches) {
-  panelEl.classList.add("open");
-  document.getElementById("btn-panel").setAttribute("aria-expanded", "true");
-}
+// O painel começa fechado para o mapa ocupar a tela toda; o botão "Painel" abre.
 renderer.resize();
 renderer.fit();
 connectLive();

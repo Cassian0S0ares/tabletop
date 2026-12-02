@@ -221,7 +221,9 @@ export function createRenderer(canvas, store) {
   // --- Desenho -------------------------------------------------------------------------------
   function position(item) {
     const d = store.drag;
-    return d && d.id === item.id ? [d.tx, d.ty] : [item.x, item.y]; // segue o ponteiro, preso aos limites
+    if (d && d.id === item.id) return [d.tx, d.ty]; // segue o ponteiro, preso aos limites
+    const remote = store.remote.get(item.id);
+    return remote ? [remote.x, remote.y] : [item.x, item.y]; // arrasto de outra pessoa, suavizado
   }
 
   function drawImageItem(item, img, x, y) {
@@ -301,8 +303,27 @@ export function createRenderer(canvas, store) {
     if (marks) label(marks, x + item.w - 0.2, y + 0.2, 0.3);
   }
 
+  /** Aproxima a posição mostrada da última recebida (suaviza os pulos entre mensagens). */
+  function stepRemote() {
+    let moving = false;
+    for (const e of store.remote.values()) {
+      const dx = e.tx - e.x;
+      const dy = e.ty - e.y;
+      if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) {
+        e.x += dx * 0.45;
+        e.y += dy * 0.45;
+        moving = true;
+      } else {
+        e.x = e.tx;
+        e.y = e.ty;
+      }
+    }
+    return moving;
+  }
+
   function draw() {
     queued = false;
+    const animating = stepRemote();
     const { cols, rows } = store.map || { cols: 0, rows: 0 };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#0d0f14";
@@ -364,6 +385,7 @@ export function createRenderer(canvas, store) {
       drawHandles(sel);
       drawRotateIcons(sel);
     }
+    if (animating) request();
   }
 
   store.subscribe(request);

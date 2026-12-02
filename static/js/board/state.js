@@ -33,6 +33,7 @@ export function createStore(snapshot) {
     freeMove: false, // mestre: movimento sem encaixar na grade
     drag: null, // { id, x, y, tx, ty } enquanto arrasta
     resize: null, // { id, rect: {x, y, w, h} ou {rotation} } prévia de redimensionar/girar
+    remote: new Map(), // id -> {x, y, tx, ty}: movimento ao vivo de itens arrastados por OUTRAS pessoas
     hoverRotate: null, // canto sob o mouse onde aparece o ícone de girar
     touchMode: false, // último ponteiro foi toque: mostra os ícones de girar sempre
     pxPerSquare: snapshot.config?.px_per_square || 70,
@@ -50,6 +51,7 @@ export function createStore(snapshot) {
       if (!this.items.has(this.selectedId)) this.selectedId = null;
       this.drag = null;
       this.resize = null;
+      this.remote.clear();
       this.pxPerSquare = snap.config?.px_per_square || this.pxPerSquare;
       this.pending.clear();
     },

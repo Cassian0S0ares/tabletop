@@ -107,3 +107,104 @@ def test_events_do_not_cross_tables(table, dm_member, player_member, player_user
 
     assert run(scenario()) is True
     assert get_channel_layer() is not None
+
+
+# --- Arrasto ao vivo: posição provisória sem tocar o banco ----------------------------------------
+
+
+def _drag(item, x=3.5, y=4.5):
+    return {"type": "drag", "id": str(item.pk), "x": x, "y": y}
+
+
+def test_live_drag_reaches_others_but_not_the_sender(
+    table, dm_user, dm_member, player_member, player_user, mk_item
+):
+    item = mk_item()
+
+    async def scenario():
+        dm, player = communicator(dm_user, table.pk), communicator(player_user, table.pk)
+        await dm.connect()
+        await player.connect()
+        await player.send_json_to(_drag(item))
+        got = await dm.receive_json_from(timeout=3)
+        echo = await player.receive_nothing(timeout=0.4)
+        await dm.disconnect()
+        await player.disconnect()
+        return got, echo
+
+    got, echo = run(scenario())
+    assert got == {"type": "drag", "id": str(item.pk), "x": 3.5, "y": 4.5}
+    assert echo is True
+
+
+def test_live_drag_is_not_persisted(table, dm_user, dm_member, player_member, player_user, mk_item):
+    item = mk_item()
+
+    async def scenario():
+        player = communicator(player_user, table.pk)
+        await player.connect()
+        await player.send_json_to(_drag(item))
+        await asyncio.sleep(0.2)
+        await player.disconnect()
+
+    run(scenario())
+    item.refresh_from_db()
+    assert (float(item.x), float(item.y), item.version) == (2, 2, 1)
+
+
+def test_hidden_item_drag_is_not_leaked_to_players(
+    table, dm_user, dm_member, player_member, player_user, mk_item
+):
+    item = mk_item(visible_to_players=False)
+
+    async def scenario():
+        dm, player = communicator(dm_user, table.pk), communicator(player_user, table.pk)
+        await dm.connect()
+        await player.connect()
+        await dm.send_json_to(_drag(item))
+        silent = await player.receive_nothing(timeout=0.5)
+        await dm.disconnect()
+        await player.disconnect()
+        return silent
+
+    assert run(scenario()) is True
+
+
+def test_locked_item_drag_from_player_is_dropped(
+    table, dm_user, dm_member, player_member, player_user, mk_item
+):
+    item = mk_item(locked=True)
+
+    async def scenario():
+        dm, player = communicator(dm_user, table.pk), communicator(player_user, table.pk)
+        await dm.connect()
+        await player.connect()
+        await player.send_json_to(_drag(item))
+        silent = await dm.receive_nothing(timeout=0.5)
+        await dm.disconnect()
+        await player.disconnect()
+        return silent
+
+    assert run(scenario()) is True
+
+
+def test_malformed_drag_messages_are_ignored(table, dm_user, dm_member, mk_item):
+    item = mk_item()
+
+    async def scenario():
+        dm = communicator(dm_user, table.pk)
+        await dm.connect()
+        for bad in [
+            {"type": "drag"},
+            {"type": "drag", "id": "nao-e-uuid", "x": 1, "y": 1},
+            {"type": "drag", "id": str(item.pk), "x": "abc", "y": 1},
+            {"type": "drag", "id": str(item.pk), "x": float("inf"), "y": 1},
+            {"type": "drag", "id": str(item.pk), "x": 99999, "y": 1},
+        ]:
+            await dm.send_json_to(bad)
+        await asyncio.sleep(0.1)
+        alive = await dm.receive_nothing(timeout=0.2)
+        await dm.disconnect()
+        return alive
+
+    assert run(scenario()) is True
