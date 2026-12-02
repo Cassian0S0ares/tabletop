@@ -27,6 +27,8 @@ from .services.errors import BoardError
 
 TOKENS_TTL = 1.0  # tokens usados no cálculo do preview: relidos no máximo 1 vez por segundo
 PERSIST_EVERY = 2.0  # preview gravado a cada 2 s enquanto se mexe
+KEEPALIVE_EVERY = 10.0  # preview parado (pessoa escolhendo a duração) é renovado a cada 10 s:
+# só um preview de conexão que morreu sem avisar chega aos 30 s de abandono
 PREVIEW_MIN_INTERVAL = 1 / 30  # descarta atualizações acima de 30/s
 SWEEP_EVERY = 1.0  # expiração conferida a cada 1 s (RF-063: some em até 2 s do prazo)
 
@@ -78,6 +80,9 @@ class AreaCommandsMixin:
     async def _sweep_loop(self):
         while True:
             await asyncio.sleep(SWEEP_EVERY)
+            for area_id, entry in list(self._previews.items()):
+                if time.monotonic() - entry["persisted"] > KEEPALIVE_EVERY:
+                    await self._persist(area_id, entry, force=True)
             if not self._has_areas:
                 continue
             # Uma varredura por mesa por segundo, mesmo com várias conexões e processos
@@ -115,6 +120,10 @@ class AreaCommandsMixin:
         reply = await self._run_area(cmd_id, create)
         if reply["type"] == "ack":
             self._has_areas = True
+            area_id = reply["payload"]["area"]["id"]
+            entry = await self._db(self._load_preview)(area_id)
+            if entry is not None:
+                self._previews[area_id] = entry  # passa a ser mantido vivo por esta conexão
 
     async def _on_area_update(self, cmd_id, payload):
         area_id = _area_id(payload)
@@ -164,9 +173,9 @@ class AreaCommandsMixin:
         if time.monotonic() - entry["persisted"] > PERSIST_EVERY:
             await self._persist(area_id, entry)
 
-    async def _persist(self, area_id, entry):
+    async def _persist(self, area_id, entry, force=False):
         entry["persisted"] = time.monotonic()
-        if not entry.get("dirty"):
+        if not entry.get("dirty") and not force:
             return
         entry["dirty"] = False
         params = area_services.params_of(entry["area"])

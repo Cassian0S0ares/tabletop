@@ -436,3 +436,30 @@ def test_ws_duplicate_create_is_applied_once(ws, dm_user, dm_member, big_map):
     first, again = _run(scenario())
     assert first == again
     assert AreaEffect.objects.count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ws_idle_preview_is_kept_alive_by_its_creator(ws, dm_user, dm_member, big_map, monkeypatch):
+    from apps.board import consumer_areas
+
+    monkeypatch.setattr(consumer_areas, "KEEPALIVE_EVERY", 0.2)
+
+    async def scenario():
+        import asyncio
+
+        from channels.db import database_sync_to_async
+
+        dm, _ = await ws.join(dm_user, big_map.table_id)
+        created = await dm.request("area.create", fireball())
+        area_id = created["payload"]["area"]["id"]
+        old = timezone.now() - timedelta(seconds=25)
+        await database_sync_to_async(
+            lambda: AreaEffect.objects.filter(pk=area_id).update(updated_at=old)
+        )()
+        await asyncio.sleep(1.5)  # a pessoa está escolhendo a duração, sem mexer
+        refreshed = await database_sync_to_async(lambda: AreaEffect.objects.get(pk=area_id))()
+        await dm.disconnect()
+        return old, refreshed
+
+    old, refreshed = _run(scenario())
+    assert refreshed.updated_at > old + timedelta(seconds=20)
