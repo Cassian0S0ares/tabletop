@@ -287,3 +287,152 @@ def test_snapshot_includes_areas_and_server_time(dm_member, player_member, big_m
     (shown,) = snap["areas"]
     assert shown["id"] == str(area.pk) and shown["origin"] == {"x": 10, "y": 10}
     assert shown["shape"] == "sphere" and shown["status"] == "preview" and shown["can_edit"]
+
+
+# --- Tempo real (WebSocket) -------------------------------------------------------------------
+
+
+@pytest.fixture
+def ws(transactional_db):
+    """Helpers do test_board_realtime (conexão com caixa de entrada)."""
+    from tests import test_board_realtime as rt
+
+    return rt
+
+
+def _run(coro):
+    import asyncio
+
+    return asyncio.run(coro)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ws_create_preview_confirm_flow(
+    ws, dm_user, dm_member, player_user, player_member, big_map, mk_item
+):
+    target = mk_item(name="Alvo", x=20, y=20)
+    hidden = mk_item(name="Oculto", x=21, y=21, visible_to_players=False)
+
+    async def scenario():
+        dm, start = await ws.join(dm_user, big_map.table_id)
+        player, _ = await ws.join(player_user, big_map.table_id)
+        created = await dm.request("area.create", fireball())
+        area_id = created["payload"]["area"]["id"]
+        seen = await player.next_of("area.updated")
+        # Posicionando: efêmero, sem seq, com os atingidos já calculados
+        await dm.send(
+            ws.cmd("area.update", {"area_id": area_id, "changes": {"origin": {"x": 21, "y": 21}}})
+        )
+        moving = await player.next_of("area.updated")
+        dm_moving = await dm.next_of("area.updated")
+        while not dm_moving.get("transient"):  # pula o evento da criação
+            dm_moving = await dm.next_of("area.updated")
+        confirmed = await dm.request("area.confirm", {"area_id": area_id, "ttl_seconds": 120})
+        final = await player.next_of("area.updated")
+        await ws.close_all(dm, player)
+        return start["seq"], created, seen, moving, dm_moving, confirmed, final
+
+    start, created, seen, moving, dm_moving, confirmed, final = _run(scenario())
+    assert created["type"] == "ack" and created["payload"]["seq"] == start + 1
+    assert seen["seq"] == start + 1 and seen["payload"]["area"]["status"] == "preview"
+    assert moving["transient"] is True and "seq" not in moving
+    assert moving["payload"]["area"]["origin"] == {"x": 21, "y": 21}
+    assert moving["payload"]["area"]["affected_token_ids"] == [str(target.pk)]  # sem o oculto
+    assert set(dm_moving["payload"]["area"]["affected_token_ids"]) == {
+        str(target.pk),
+        str(hidden.pk),
+    }
+    assert confirmed["payload"]["seq"] == start + 2
+    area = final["payload"]["area"]
+    assert final["seq"] == start + 2 and area["status"] == "active"
+    assert area["origin"] == {"x": 21, "y": 21}  # o confirm grava a última posição do preview
+    assert area["expires_at"].endswith("Z")
+    db_area = AreaEffect.objects.get()
+    assert (float(db_area.origin_x), db_area.status) == (21, "active")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ws_preview_is_not_written_on_every_update(ws, dm_user, dm_member, big_map):
+    async def scenario():
+        dm, _ = await ws.join(dm_user, big_map.table_id)
+        created = await dm.request("area.create", fireball())
+        area_id = created["payload"]["area"]["id"]
+        await dm.request("area.update", {"area_id": area_id, "changes": {"size": 6}})
+        await dm.disconnect()
+        return area_id
+
+    _run(scenario())
+    # Ao desconectar, o preview do criador é removido (abandonado)
+    assert not AreaEffect.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ws_player_cannot_touch_others_area(
+    ws, dm_user, dm_member, player_user, player_member, big_map
+):
+    area, _ = areas.create_area(dm_member, fireball())
+    areas.confirm_area(dm_member, area.pk, 600)
+
+    async def scenario():
+        player, _ = await ws.join(player_user, big_map.table_id)
+        replies = [
+            await player.request("area.remove", {"area_id": str(area.pk)}),
+            await player.request("area.recalculate", {"area_id": str(area.pk)}),
+            await player.request(
+                "area.update", {"area_id": str(area.pk), "base_version": 2, "changes": {"size": 2}}
+            ),
+        ]
+        await player.disconnect()
+        return replies
+
+    assert {r["payload"]["code"] for r in _run(scenario())} == {"forbidden"}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ws_remove_and_expiry_reach_everyone(
+    ws, dm_user, dm_member, player_user, player_member, big_map
+):
+    keep, _ = areas.create_area(dm_member, fireball())
+    areas.confirm_area(dm_member, keep.pk, 30)
+    gone, _ = areas.create_area(dm_member, fireball())
+    areas.confirm_area(dm_member, gone.pk, None)
+
+    async def scenario():
+        dm, _ = await ws.join(dm_user, big_map.table_id)
+        player, _ = await ws.join(player_user, big_map.table_id)
+        await dm.request("area.remove", {"area_id": str(gone.pk)})
+        removed = await player.next_of("area.removed")
+        from channels.db import database_sync_to_async
+
+        await database_sync_to_async(
+            lambda: AreaEffect.objects.filter(pk=keep.pk).update(
+                expires_at=timezone.now() - timedelta(seconds=1)
+            )
+        )()
+        expired = await player.next_of("area.removed", timeout=4)
+        await ws.close_all(dm, player)
+        return removed, expired
+
+    removed, expired = _run(scenario())
+    assert removed["payload"] == {"area_id": str(gone.pk), "reason": "manual"} and removed["seq"]
+    assert expired["payload"] == {"area_id": str(keep.pk), "reason": "expired"}
+    assert not AreaEffect.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ws_duplicate_create_is_applied_once(ws, dm_user, dm_member, big_map):
+    command_id = "11111111-2222-3333-4444-555555555555"
+
+    async def scenario():
+        dm, _ = await ws.join(dm_user, big_map.table_id)
+        first = await dm.request("area.create", fireball(), cmd_id=command_id)
+        again = await dm.request("area.create", fireball(), cmd_id=command_id)
+        await dm.request(
+            "area.confirm", {"area_id": first["payload"]["area"]["id"], "ttl_seconds": None}
+        )
+        await dm.disconnect()
+        return first, again
+
+    first, again = _run(scenario())
+    assert first == again
+    assert AreaEffect.objects.count() == 1

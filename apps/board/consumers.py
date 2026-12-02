@@ -4,7 +4,8 @@ O servidor empurra o estado: um `state.snapshot` ao conectar (e quando o cliente
 os eventos persistentes, cada um com o `seq` da mesa, para o cliente detectar lacunas.
 
 Comandos aceitos pelo WebSocket (os demais seguem pela API HTTP, com as mesmas regras):
-  ping, sync.request, item.grab, item.drag, item.release, item.move
+  ping, sync.request, item.grab, item.drag, item.release, item.move,
+  area.create, area.update, area.confirm, area.recalculate, area.remove (consumer_areas.py)
 
 Envelope do cliente: {"v": 1, "type": "...", "id": "<uuid do comando>", "payload": {...}}.
 Respostas: {"type": "ack" | "error", "reply_to": id, "payload": {...}}.
@@ -24,6 +25,7 @@ from apps.tables.models import TableMember
 from apps.tables.services import get_active_member
 
 from . import leases, permissions, presence
+from .consumer_areas import AreaCommandsMixin, InvalidArea
 from .models import MapItem
 from .realtime import group_name
 from .services import items as item_services
@@ -43,8 +45,7 @@ COMMAND_TTL = 300  # idempotência: resposta de cada `id` guardada por 5 min (RN
 WS_CODES = {"not_found": "item_not_found", "invalid_value": "invalid_message"}
 
 
-class Invalid(Exception):
-    """Mensagem fora do esquema."""
+Invalid = InvalidArea  # mensagem fora do esquema
 
 
 def _item_id(payload) -> str:
@@ -63,7 +64,7 @@ def _coord(payload, key) -> float:
     return float(value)
 
 
-class BoardConsumer(AsyncJsonWebsocketConsumer):
+class BoardConsumer(AreaCommandsMixin, AsyncJsonWebsocketConsumer):
     group = None
     is_dm = False
 
@@ -90,6 +91,7 @@ class BoardConsumer(AsyncJsonWebsocketConsumer):
             self.table_id, self.member_id, self.channel_name
         )
         self._watchdog = asyncio.create_task(self._idle_watchdog())
+        self._init_areas(has_areas=False)
         if not await self._send_snapshot():
             return
         await self._broadcast({"type": "presence.update", "payload": {"online": online}})
@@ -100,6 +102,7 @@ class BoardConsumer(AsyncJsonWebsocketConsumer):
         group, self.group = self.group, None
         if getattr(self, "_watchdog", None):
             self._watchdog.cancel()
+        await self._close_areas()  # previews de quem saiu são removidos (§3.7.6)
         for item_id in list(self._leases):  # arrasto em curso se perde (§7.4, reconexão 6)
             await self._drop_lease(item_id, group=group)
         await self.channel_layer.group_discard(group, self.channel_name)
@@ -153,6 +156,7 @@ class BoardConsumer(AsyncJsonWebsocketConsumer):
             "item.drag": self._on_drag,
             "item.release": self._on_release,
             "item.move": self._on_move,
+            **self._area_handlers(),
         }.get(content.get("type"))
         if handler is None or not isinstance(payload, dict):
             return await self._error(cmd_id, "invalid_message", "Mensagem desconhecida.")
@@ -213,20 +217,29 @@ class BoardConsumer(AsyncJsonWebsocketConsumer):
         await self._drop_lease(item_id)
         await self._ack(cmd_id, {"item_id": item_id})
 
-    async def _on_move(self, cmd_id, payload):
-        """Confirma o movimento: persiste, incrementa `seq` e difunde `item.updated` (§8.3)."""
+    async def _idempotent(self, cmd_id, call):
+        """Roda `call` (síncrona, em thread) uma vez por id de comando (C6, RNF-R03): um reenvio
+        recebe a mesma resposta guardada, sem reaplicar nada."""
         if cmd_id is not None:
             cached = await database_sync_to_async(cache.get)(self._cmd_key(cmd_id))
-            if cached is not None:  # reenvio (C6): mesma resposta, nada é reaplicado
-                return await self.send_json({**cached, "reply_to": cmd_id})
+            if cached is not None:
+                return cached
+        try:
+            reply = await database_sync_to_async(call)()
+        except Exception:  # noqa: BLE001 — nunca vaza detalhes ao cliente
+            reply = self._error_body("internal_error", "Falha inesperada. Tente novamente.")
+        if cmd_id is not None:
+            await database_sync_to_async(cache.set)(self._cmd_key(cmd_id), reply, COMMAND_TTL)
+        return reply
+
+    async def _on_move(self, cmd_id, payload):
+        """Confirma o movimento: persiste, incrementa `seq` e difunde `item.updated` (§8.3)."""
         item_id = _item_id(payload)
         x, y = _coord(payload, "x"), _coord(payload, "y")
         base_version = payload.get("base_version")
         if isinstance(base_version, bool) or not isinstance(base_version, int):
             raise Invalid("base_version inválida.")
-        reply = await self._move(item_id, x, y, base_version)
-        if cmd_id is not None:
-            await database_sync_to_async(cache.set)(self._cmd_key(cmd_id), reply, COMMAND_TTL)
+        reply = await self._idempotent(cmd_id, lambda: self._move(item_id, x, y, base_version))
         await self.send_json({**reply, "reply_to": cmd_id})
         lease = self._leases.pop(item_id, None)
         if lease is not None:
@@ -289,7 +302,6 @@ class BoardConsumer(AsyncJsonWebsocketConsumer):
             return None
         return item.visible_to_players
 
-    @database_sync_to_async
     def _move(self, item_id, x, y, base_version):
         member = get_active_member(self.scope["user"], self.table_id)
         if member is None:
@@ -298,8 +310,6 @@ class BoardConsumer(AsyncJsonWebsocketConsumer):
             item, seq = item_services.move_item(member, item_id, x, y, base_version)
         except BoardError as exc:
             return self._error_body(WS_CODES.get(exc.code, exc.code), exc.message, exc.detail)
-        except Exception:  # noqa: BLE001 — nunca vaza detalhes ao cliente
-            return self._error_body("internal_error", "Falha inesperada. Tente novamente.")
         item = MapItem.objects.select_related("asset").prefetch_related("controls").get(pk=item.pk)
         return {"type": "ack", "payload": {"seq": seq, "item": serialize_item(item, member)}}
 
@@ -350,6 +360,8 @@ class BoardConsumer(AsyncJsonWebsocketConsumer):
         if snapshot is None:
             await self.close(code=4403)
             return False
+        if snapshot["areas"]:
+            self._has_areas = True
         await self.send_json(
             {"type": "state.snapshot", "seq": snapshot["seq"], "payload": snapshot}
         )
@@ -397,6 +409,8 @@ class BoardConsumer(AsyncJsonWebsocketConsumer):
             return  # quem arrasta já vê o próprio movimento
         if not event["visible"] and not self.is_dm:
             return  # item oculto: jogadores não recebem nem o movimento
+        if not self.is_dm and event.get("player_message"):
+            return await self.send_json(event["player_message"])  # sem tokens ocultos
         await self.send_json(event["message"])
 
     async def board_event(self, event):
@@ -425,6 +439,8 @@ class BoardConsumer(AsyncJsonWebsocketConsumer):
             await self.send_json(
                 {"type": "members.updated", "seq": seq, "payload": {"members": members}}
             )
+        elif kind in ("area", "area_removed"):
+            await self._area_event(data)
         elif kind == "closed":
             await self.send_json({"type": "table.closed", "payload": {}})
             await self.close(code=4404)
