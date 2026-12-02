@@ -11,7 +11,7 @@ sincronização em tempo real entre mestre e jogadores. Especificação completa
 | 0 | Fundação (projeto, CI, banco, `/saude/`) | feita |
 | 1 | Contas, mesas e convites | feita |
 | 2 | Mapa, itens e painel do mestre | feita  |
-| 3 | Tempo real e movimentação | em andamento: WebSocket já difunde itens e o arrasto ao vivo; faltam presença, reconexão com contagem de eventos e cenários de conflito |
+| 3 | Tempo real e movimentação | feita (C7 é coberto nos testes de mesas; C8 depende das áreas da Fase 4) |
 | 4 | Áreas de efeito | a fazer |
 | 5 | Acabamento e entrega | a fazer |
 
@@ -45,8 +45,9 @@ Em Linux/macOS, troque `.venv\Scripts\python` por `.venv/bin/python` e `copy` po
 - `DATABASE_URL`: PostgreSQL do Supabase. Troque `[YOUR-DATABASE-PASSWORD]` pela senha do banco.
   Se estiver vazia, o projeto usa SQLite local (`db.sqlite3`). Se a conexão direta do Supabase
   falhar, use a string do *Session pooler* mostrada no painel (a conexão direta é IPv6).
-- `REDIS_URL`: vazio = camada de canais em memória (serve com 1 processo). Redis só é
-  necessário a partir da Fase 3 em produção.
+- `REDIS_URL`: vazio = camada de canais e cache em memória (serve com 1 processo). Com mais de
+  um processo em produção, o Redis é obrigatório: ele guarda os *leases* de arrasto e a
+  deduplicação de comandos, além de levar os eventos entre processos.
 - `EMAIL_HOST` e relacionados: vazio = e-mails (verificação, redefinição de senha) saem no console.
 
 O arquivo `.env` está no `.gitignore`. **Nunca** faça commit dele.
@@ -74,4 +75,16 @@ templates/ static/ (js/board = tabuleiro em canvas) tests/ docs/
 ```
 
 As regras de negócio e de autorização ficam em `services.py`, e as views só chamam os serviços.
-Isso permite reaproveitar as mesmas regras nos consumers WebSocket da Fase 3.
+Isso permite reaproveitar as mesmas regras nos consumers WebSocket.
+
+## Tempo real (WebSocket `/ws/mesas/<id>/`)
+
+- Ao conectar (e a cada `sync.request`) o servidor manda `state.snapshot`. Depois chegam os
+  eventos persistentes (`item.updated`, `item.deleted`, `members.updated`), cada um com o `seq`
+  da mesa; o cliente (`static/js/board/live.js`) aplica em ordem, ignora repetidos e pede um
+  snapshot novo quando há lacuna.
+- Movimento: `item.grab` (pede o *lease*; o mestre pode tomá-lo) → `item.drag` (efêmero, sem
+  banco) → `item.move` (grava, responde `ack`/`error` e é idempotente pelo `id` do comando).
+  As demais edições continuam por HTTP e também chegam a todos pelo WebSocket.
+- Presença por aba (`board.Connection`): duas abas contam como uma pessoa.
+- Sem conexão a interface fica em somente leitura e reconecta sozinha com *backoff*.
