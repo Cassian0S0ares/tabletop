@@ -127,7 +127,7 @@ export function createAreaTool(host, store, live, describe) {
     if (kind === "down") {
       const origin = snapOrigin(wx, wy, opts.snap, store.map.cols, store.map.rows);
       aiming = true;
-      change({ origin });
+      change({ origin }, { rerender: !draft.origin }); // a dica muda depois do primeiro toque
     } else if (kind === "move" && aiming && draft.origin) {
       if (draft.shape === "sphere" || draft.shape === "cylinder") return;
       const dx = wx - draft.origin.x;
@@ -184,7 +184,11 @@ export function createAreaTool(host, store, live, describe) {
         change({ [key]: squares }, { rerender: true });
       },
     });
-    return h("div", { class: "field" }, h("label", {}, `${label} (${opts.unit === "m" ? "metros" : "quadrados"})`), input, hint);
+    const head = key === "size"
+      ? h("div", { class: "field-head" }, h("label", {}, label),
+          segmented([["q", "quadrados"], ["m", "metros"]], opts.unit, (unit) => ((opts.unit = unit), render()), "Unidade"))
+      : h("label", {}, `${label} (${opts.unit === "m" ? "metros" : "quadrados"})`);
+    return h("div", { class: "field" }, head, input, hint);
   }
 
   function segmented(options, value, onPick, labelText) {
@@ -202,11 +206,14 @@ export function createAreaTool(host, store, live, describe) {
     panel.hidden = false;
     const mine = casters();
     // replaceChildren escreveria "false" como texto: filtra os itens condicionais vazios
-    const children = [
+    const body = [
       h("div", { class: "area-tool-head" },
         h("strong", {}, "Área de efeito"),
         h("button", { type: "button", class: "item-bar-btn", "aria-label": "Fechar", onClick: () => close() }, "✕")),
-      segmented(SHAPES.map(([k, label, icon]) => [k, `${icon} ${label}`]), draft.shape, (shape) => change({ shape }, { rerender: true }), "Forma"),
+      h("div", { class: "shape-grid", role: "group", "aria-label": "Forma" },
+        SHAPES.map(([k, label, icon]) =>
+          h("button", { type: "button", "aria-pressed": String(k === draft.shape), onClick: () => change({ shape: k }, { rerender: true }) },
+            h("span", { class: "shape-icon", "aria-hidden": "true" }, icon), h("span", {}, label)))),
       h("div", { class: "field" },
         h("label", {}, "Atalho de magia"),
         h("select", {
@@ -218,8 +225,6 @@ export function createAreaTool(host, store, live, describe) {
             change({ shape: spell.shape, size: spell.size, width: spell.width || 1, height: spell.height || null, label: spell.name }, { rerender: true });
           },
         }, h("option", { value: "" }, "—"), SPELLS.map((s, i) => h("option", { value: String(i) }, s.name)))),
-      h("div", { class: "area-tool-row" },
-        segmented([["q", "quadrados"], ["m", "metros"]], opts.unit, (unit) => ((opts.unit = unit), render()), "Unidade")),
       sizeField(SIZE_LABEL[draft.shape], "size"),
       draft.shape === "line" && sizeField("Largura", "width"),
       draft.shape === "cylinder" && sizeField("Altura (informativa)", "height", { optional: true }),
@@ -241,18 +246,25 @@ export function createAreaTool(host, store, live, describe) {
       h("div", { class: "area-tool-row" },
         h("span", { class: "muted small" }, "Origem:"),
         segmented([["vertex", "Vértice"], ["center", "Centro"]], opts.snap, (snap) => ((opts.snap = snap), render()), "Encaixe da origem")),
-      h("p", { class: "muted small" }, draft.origin
+      h("p", { class: `area-tool-hint${draft.origin ? "" : " is-waiting"}` }, draft.origin
         ? draft.shape === "sphere" || draft.shape === "cylinder" ? "Toque em outro ponto para mover." : "Arraste a partir da origem para apontar (Shift = ângulo livre)."
         : "Toque no mapa para posicionar a origem."),
+    ];
+    // Rodapé sempre visível: duração e Confirmar não somem atrás da rolagem
+    const footer = [
       error && h("p", { class: "area-tool-error", role: "alert" }, error),
       h("div", { class: "area-tool-row" },
-        h("span", { class: "muted small" }, "Duração:"),
+        h("span", { class: "muted small" }, "Duração"),
         segmented(DURATIONS.map(([v, text]) => [v, text]), opts.ttl, (ttl) => ((opts.ttl = ttl), render()), "Duração")),
       h("div", { class: "area-tool-actions" },
         h("button", { type: "button", class: "btn btn-ghost btn-sm", onClick: () => close() }, "Cancelar"),
         h("button", { type: "button", class: "btn btn-sm", disabled: !areaId, onClick: confirm }, "Confirmar")),
     ];
-    panel.replaceChildren(...children.filter(Boolean));
+    const scroller = panel.querySelector(".area-tool-body");
+    const keep = scroller ? scroller.scrollTop : 0; // re-render não volta a rolagem ao topo
+    const bodyEl = h("div", { class: "area-tool-body" }, ...body.filter(Boolean));
+    panel.replaceChildren(bodyEl, h("div", { class: "area-tool-foot" }, ...footer.filter(Boolean)));
+    bodyEl.scrollTop = keep;
   }
 
   // Chegou a lista de atingidos do servidor para o meu preview: redesenha
