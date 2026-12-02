@@ -52,7 +52,8 @@ export function createToolbar(host, canvas, store, actions) {
             store.changed("data");
           }, { pressed: store.editBackground }),
       ),
-      showRotation && !blocked && rotationPanel(item),
+      // replaceChildren escreveria "false" como texto: usa string vazia quando não há painel
+      (showRotation && !blocked && rotationPanel(item)) || "",
     );
   }
 
