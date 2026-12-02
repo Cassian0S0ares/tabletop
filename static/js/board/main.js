@@ -3,7 +3,7 @@
 // Fase 3: o WebSocket passa a empurrar as mudanças em tempo real.
 
 import { ApiError, createApi } from "./api.js";
-import { toast } from "./dom.js";
+import { h, toast } from "./dom.js";
 import { attachInput } from "./input.js";
 import { createPanel } from "./panel.js";
 import { createRenderer } from "./render.js";
@@ -210,6 +210,19 @@ const actions = {
     store.changed("data");
   },
 
+  async toggleLock(item) {
+    await actions.saveItem(item, { ...item, controller_ids: item.controller_ids, locked: !item.locked });
+  },
+
+  /** Sobe (+1) ou desce (-1) um passo na ordem de desenho entre itens do mesmo tipo. */
+  async moveLayer(item, direction) {
+    const same = store.sortedItems().filter((i) => i.kind === item.kind);
+    const neighbor = same[same.indexOf(item) + direction];
+    if (!neighbor) return toast(direction > 0 ? "Já está na camada mais alta." : "Já está na camada mais baixa.");
+    const z = direction > 0 ? Math.max(item.z, neighbor.z) + 1 : Math.min(item.z, neighbor.z) - 1;
+    await actions.saveItem(item, { ...item, controller_ids: item.controller_ids, z });
+  },
+
   async deleteItem(id) {
     if (!(await attempt(() => api.deleteItem(id)))) return;
     store.removeItem(id);
@@ -304,6 +317,42 @@ canvas.addEventListener("drop", (e) => {
   const [wx, wy] = renderer.toWorld(e.clientX - r.left, e.clientY - r.top);
   actions.dropFile(file, wx, wy);
 });
+// Botão direito (ou toque longo no celular) sobre um item: menu do mestre
+let menuEl = null;
+function closeMenu() {
+  menuEl?.remove();
+  menuEl = null;
+}
+canvas.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  closeMenu();
+  if (!store.isDm) return;
+  const r = canvas.getBoundingClientRect();
+  const [wx, wy] = renderer.toWorld(e.clientX - r.left, e.clientY - r.top);
+  const item = renderer.hitTest(wx, wy, true);
+  if (!item) return;
+  actions.select(item.id);
+  const entry = (label, fn) =>
+    h("button", { class: "ctx-item", type: "button", role: "menuitem", onclick: () => { closeMenu(); fn(); } }, label);
+  menuEl = h(
+    "div",
+    { class: "ctx-menu", role: "menu" },
+    h("div", { class: "ctx-title" }, item.name),
+    entry(item.locked ? "🔓 Destravar" : "🔒 Travar", () => actions.toggleLock(item)),
+    entry("⬆ Subir camada", () => actions.moveLayer(item, 1)),
+    entry("⬇ Descer camada", () => actions.moveLayer(item, -1)),
+  );
+  document.body.append(menuEl);
+  const { width, height } = menuEl.getBoundingClientRect();
+  menuEl.style.left = `${Math.min(e.clientX, window.innerWidth - width - 8)}px`;
+  menuEl.style.top = `${Math.min(e.clientY, window.innerHeight - height - 8)}px`;
+});
+document.addEventListener("pointerdown", (e) => {
+  if (menuEl && !menuEl.contains(e.target)) closeMenu();
+});
+window.addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
+window.addEventListener("blur", closeMenu);
+
 const mapFile = document.getElementById("map-file");
 if (store.isDm) document.getElementById("btn-add-map").hidden = false;
 on("btn-add-map", () => mapFile.click());

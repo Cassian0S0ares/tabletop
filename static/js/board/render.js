@@ -98,10 +98,10 @@ export function createRenderer(canvas, store) {
   }
 
   // --- Acerto de toque/clique ----------------------------------------------------------------
-  function hitTest(wx, wy) {
+  function hitTest(wx, wy, includeBackground = false) {
     const list = store.sortedItems().reverse(); // de cima para baixo
     for (const item of list) {
-      if (item.kind === "map_image" && !(store.isDm && store.editBackground)) continue;
+      if (item.kind === "map_image" && !includeBackground && !(store.isDm && store.editBackground)) continue;
       const [hw, hh] = halfExtents(item);
       const cx = item.x + item.w / 2;
       const cy = item.y + item.h / 2;

@@ -55,3 +55,11 @@ html, body.board-body { height: 100%; overflow: hidden; overscroll-behavior: non
 #board.drop-target { outline: 3px dashed #7c5cff; outline-offset: -6px; }
 
 [hidden] { display: none !important; }
+
+.ctx-menu { position: fixed; z-index: 50; min-width: 180px; padding: 4px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.ctx-title { padding: 6px 10px; color: var(--muted); font-size: .8rem; max-width: 240px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-item { display: block; width: 100%; padding: 9px 10px; text-align: left; background: none;
+  border: 0; border-radius: 6px; color: var(--text); font: inherit; cursor: pointer; }
+.ctx-item:hover, .ctx-item:focus-visible { background: var(--line); outline: none; }
