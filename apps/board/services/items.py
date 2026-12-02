@@ -16,6 +16,7 @@ from apps.tables.models import TableMember
 
 from .. import leases, permissions, realtime
 from ..models import Asset, ItemControl, Map, MapItem
+from . import areas
 from .common import MAX_ITEMS_PER_MAP, bump_seq, get_active_map, lock_table
 from .errors import BoardError
 
@@ -382,9 +383,9 @@ def delete_item(member: TableMember, item_id) -> int:
     _require_dm(member)
     lock_table(member.table_id)
     item = _load(member, item_id)
-    item_pk = item.pk
-    item.delete()
-    # Fase 4: limpar caster_token e affected_token_ids das áreas que referenciam o item.
+    item_pk, map_id = item.pk, item.map_id
+    item.delete()  # o lançador das áreas vira nulo (SET_NULL); a área continua do criador
+    areas.forget_token(map_id, item_pk)
     seq = bump_seq(member.table_id)
     realtime.notify_removed(member.table_id, item_pk, seq)
     return seq

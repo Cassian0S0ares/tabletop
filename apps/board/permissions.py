@@ -6,7 +6,7 @@ Fase 3. Quem chama deve passar objetos já lidos do banco dentro da transação.
 
 from apps.tables.models import TableMember
 
-from .models import Asset, MapItem
+from .models import AreaEffect, Asset, MapItem
 
 
 def _active(member: TableMember | None) -> bool:
@@ -63,3 +63,14 @@ def can_manage_board(member: TableMember) -> bool:
 
 def can_delete_asset(member: TableMember, asset: Asset) -> bool:
     return _active(member) and (member.is_dm or asset.uploaded_by_id == member.pk)
+
+
+def can_create_area(member: TableMember) -> bool:
+    """Qualquer participante ativo cria áreas; o jogador precisa de um token seu como lançador
+    (conferido no serviço)."""
+    return _active(member)
+
+
+def can_edit_area(member: TableMember, area: AreaEffect) -> bool:
+    """Mover, confirmar, recalcular e remover: o criador ou o mestre (Apêndice A)."""
+    return _active(member) and (member.is_dm or area.created_by_id == member.pk)

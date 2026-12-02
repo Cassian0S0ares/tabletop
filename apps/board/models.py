@@ -134,3 +134,64 @@ class Connection(models.Model):
 
     def __str__(self):
         return f"{self.member_id} em {self.table_id}"
+
+
+class AreaEffect(models.Model):
+    """Área de efeito sobre o mapa (§3.7). Tamanhos sempre em quadrados inteiros."""
+
+    class Shape(models.TextChoices):
+        SPHERE = "sphere", "Esfera"
+        CYLINDER = "cylinder", "Cilindro"
+        CUBE = "cube", "Cubo"
+        CONE = "cone", "Cone"
+        LINE = "line", "Linha"
+
+    class Status(models.TextChoices):
+        PREVIEW = "preview", "Posicionando"
+        ACTIVE = "active", "Confirmada"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    map = models.ForeignKey(Map, on_delete=models.CASCADE, related_name="areas")
+    created_by = models.ForeignKey(TableMember, on_delete=models.CASCADE, related_name="areas")
+    caster_token = models.ForeignKey(
+        MapItem, null=True, blank=True, on_delete=models.SET_NULL, related_name="cast_areas"
+    )
+    shape = models.CharField(max_length=10, choices=Shape.choices)
+    # Origem em quadrados, múltiplos de 0,5 (vértice ou centro de quadrado)
+    origin_x = models.DecimalField(max_digits=6, decimal_places=1)
+    origin_y = models.DecimalField(max_digits=6, decimal_places=1)
+    direction_deg = models.PositiveSmallIntegerField(default=0)
+    size = models.PositiveSmallIntegerField()  # raio, lado ou comprimento
+    width = models.PositiveSmallIntegerField(null=True, blank=True)  # só linha
+    height = models.PositiveSmallIntegerField(null=True, blank=True)  # só cilindro (informativo)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PREVIEW)
+    affected_token_ids = models.JSONField(default=list, blank=True)
+    label = models.CharField(max_length=40, blank=True, default="")
+    color = models.CharField(max_length=7)
+    expires_at = models.DateTimeField(null=True, blank=True)  # nulo e ativa = "até remover"
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        indexes = [models.Index(fields=["map", "expires_at"])]
+        constraints = [
+            models.CheckConstraint(condition=Q(size__gte=1, size__lte=60), name="area_size_1_60"),
+            models.CheckConstraint(
+                condition=Q(direction_deg__gte=0, direction_deg__lt=360),
+                name="area_direction_valid",
+            ),
+            models.CheckConstraint(
+                condition=(Q(shape="line") & Q(width__isnull=False))
+                | (~Q(shape="line") & Q(width__isnull=True)),
+                name="area_width_only_line",
+            ),
+            models.CheckConstraint(
+                condition=Q(shape="cylinder") | Q(height__isnull=True),
+                name="area_height_only_cylinder",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.get_shape_display()} {self.size} ({self.status})"

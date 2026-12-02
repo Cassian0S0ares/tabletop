@@ -48,3 +48,13 @@ def notify_members(table_id, seq: int) -> None:
 def notify_closed(table_id) -> None:
     """Mesa encerrada: todas as conexões recebem `table.closed` e são fechadas."""
     _after_commit(table_id, {"kind": "closed"})
+
+
+def notify_area(table_id, area_id, seq: int) -> None:
+    _after_commit(table_id, {"kind": "area", "id": str(area_id), "seq": seq})
+
+
+def notify_area_removed(table_id, area_id, reason: str, seq: int) -> None:
+    """`reason`: manual, expired, abandoned ou map_changed (§7.3)."""
+    data = {"kind": "area_removed", "id": str(area_id), "reason": reason, "seq": seq}
+    _after_commit(table_id, data)

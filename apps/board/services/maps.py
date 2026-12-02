@@ -6,7 +6,7 @@ from django.db.models import F, Q
 from apps.tables.models import TableMember
 
 from .. import permissions, realtime
-from ..models import Map, MapItem
+from ..models import AreaEffect, Map, MapItem
 from .common import MAX_MAPS_PER_TABLE, bump_seq, lock_table
 from .errors import BoardError
 
@@ -101,7 +101,8 @@ def activate_map(member: TableMember, map_id) -> tuple[Map, int]:
         Map.objects.filter(table_id=member.table_id, is_active=True).update(is_active=False)
         target.is_active = True
         target.save(update_fields=["is_active"])
-        # Fase 4: remover aqui as áreas de efeito do mapa anterior (reason "map_changed").
+        # As áreas do mapa anterior saem (reason "map_changed"): o snapshot novo já não as tem.
+        AreaEffect.objects.filter(map__table_id=member.table_id).exclude(map=target).delete()
     seq = bump_seq(member.table_id)
     realtime.notify_reload(member.table_id, seq)
     return target, seq

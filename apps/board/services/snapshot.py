@@ -6,11 +6,12 @@ controladores de itens alheios (RNF-S09).
 
 from django.conf import settings
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.tables.models import Table, TableMember
 
 from .. import permissions, presence
-from ..models import Asset, Map, MapItem
+from ..models import AreaEffect, Asset, Map, MapItem
 
 
 def _num(value) -> float | int:
@@ -76,6 +77,16 @@ def serialize_map(m: Map) -> dict:
     }
 
 
+def _areas(active_map, member: TableMember) -> list[dict]:
+    if active_map is None:
+        return []
+    from .areas import live_q, serialize_area, visible_token_ids
+
+    visible = None if member.is_dm else visible_token_ids(active_map.pk)
+    qs = AreaEffect.objects.filter(live_q(), map=active_map)
+    return [serialize_area(a, member, visible) for a in qs]
+
+
 def build_snapshot(member: TableMember) -> dict:
     # O `seq` é lido ANTES do estado: um evento que chegue depois com `seq` maior pode repetir
     # algo que o snapshot já mostra (inofensivo: o cliente relê o item), mas nunca se perde.
@@ -107,9 +118,10 @@ def build_snapshot(member: TableMember) -> dict:
             serialize_asset(a, member)
             for a in Asset.objects.filter(table=table).select_related("uploaded_by")
         ],
-        "areas": [],  # Fase 4
+        "areas": _areas(active_map, member),
         "config": {"px_per_square": settings.BOARD_PX_PER_SQUARE},
         "seq": table.seq,
+        "server_time": timezone.now().isoformat().replace("+00:00", "Z"),
     }
     if member.is_dm:
         snapshot["maps"] = [serialize_map(m) for m in Map.objects.filter(table=table)]

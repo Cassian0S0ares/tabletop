@@ -4,6 +4,9 @@ class BoardError(Exception):
     DEFAULT_STATUS = {
         "forbidden": 403,
         "not_found": 404,
+        "item_not_found": 404,
+        "area_not_found": 404,
+        "map_not_found": 404,
         "stale_version": 409,
         "item_locked": 409,
         "in_use": 409,
