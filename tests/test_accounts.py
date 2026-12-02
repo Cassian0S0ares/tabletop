@@ -166,3 +166,42 @@ def test_password_reset_unknown_email_does_not_leak(client):
     resp = client.post(reverse("accounts:password-reset"), {"email": "nao@existe.com"})
     assert resp.status_code == 302
     assert len(mail.outbox) == 0
+
+
+# --- Falha do servidor de e-mail (SMTP mal configurado ou fora do ar) ----------------------------
+
+
+@pytest.fixture
+def smtp_down(monkeypatch):
+    import socket
+
+    def boom(*args, **kwargs):
+        raise socket.gaierror(11003, "getaddrinfo failed")
+
+    monkeypatch.setattr("apps.accounts.services.send_mail", boom)
+    monkeypatch.setattr("django.core.mail.message.EmailMessage.send", boom)
+
+
+def test_signup_survives_smtp_failure(client, smtp_down):
+    resp = client.post(reverse("accounts:signup"), SIGNUP)
+    assert resp.status_code == 302  # nada de erro 500
+    user = get_user_model().objects.get(email="ana@example.com")
+    assert user.email_verified is False and user.verification_sent_at is None
+    assert "_auth_user_id" in client.session
+    follow = client.get(resp.url)
+    assert "não conseguimos enviar" in follow.content.decode()
+
+
+def test_resend_survives_smtp_failure_and_does_not_start_cooldown(client, login, smtp_down):
+    user = make_user("ana@example.com", verified=False)
+    login(user)
+    resp = client.post(reverse("accounts:resend-verification"), follow=True)
+    assert resp.status_code == 200 and "Não foi possível enviar" in resp.content.decode()
+    user.refresh_from_db()
+    assert user.verification_sent_at is None  # falhou: pode tentar de novo na hora
+
+
+def test_password_reset_survives_smtp_failure(client, smtp_down):
+    make_user("ana@example.com")
+    resp = client.post(reverse("accounts:password-reset"), {"email": "ana@example.com"})
+    assert resp.status_code == 302  # mesma resposta de sucesso, sem 500

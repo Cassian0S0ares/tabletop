@@ -1,5 +1,7 @@
 """Verificação de e-mail: token assinado, com expiração, sem guardar nada extra no banco."""
 
+import logging
+import smtplib
 from datetime import timedelta
 
 from django.conf import settings
@@ -9,7 +11,12 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
+logger = logging.getLogger(__name__)
 SALT = "accounts.email-verification"
+
+
+class EmailDeliveryError(Exception):
+    """O servidor de e-mail recusou ou não foi alcançado (configuração SMTP, rede etc.)."""
 
 
 class ResendTooSoon(Exception):
@@ -49,7 +56,11 @@ def send_verification_email(user, request, *, enforce_interval: bool = False) ->
         reverse("accounts:verify-email", kwargs={"token": make_token(user)})
     )
     body = render_to_string("accounts/email_verification.txt", {"user": user, "url": url})
-    send_mail("Confirme seu e-mail — Tabletop", body, None, [user.email])
+    try:
+        send_mail("Confirme seu e-mail — Tabletop", body, None, [user.email])
+    except (OSError, smtplib.SMTPException) as exc:
+        logger.exception("Falha ao enviar o e-mail de verificação (usuário %s)", user.pk)
+        raise EmailDeliveryError from exc
     user.verification_sent_at = now
     user.save(update_fields=["verification_sent_at"])
 

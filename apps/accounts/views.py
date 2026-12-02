@@ -24,11 +24,19 @@ def signup(request):
     form = SignUpForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
-        services.send_verification_email(user, request)
         login(request, user, backend="apps.accounts.backends.EmailBackend")
-        messages.success(
-            request, "Conta criada! Enviamos um link de confirmação para o seu e-mail."
-        )
+        try:
+            services.send_verification_email(user, request)
+        except services.EmailDeliveryError:
+            messages.warning(
+                request,
+                "Conta criada, mas não conseguimos enviar o e-mail de confirmação agora. "
+                "Tente “Reenviar link” em instantes.",
+            )
+        else:
+            messages.success(
+                request, "Conta criada! Enviamos um link de confirmação para o seu e-mail."
+            )
         return redirect(_safe_next(request, reverse("accounts:verification-pending")))
     return render(
         request, "accounts/signup.html", {"form": form, "next": request.GET.get("next", "")}
@@ -81,4 +89,8 @@ def resend_verification(request):
         messages.success(request, "Link reenviado. Confira sua caixa de entrada.")
     except services.ResendTooSoon as exc:
         messages.error(request, f"Aguarde {exc.wait_seconds} s para reenviar.")
+    except services.EmailDeliveryError:
+        messages.error(
+            request, "Não foi possível enviar o e-mail agora. Tente novamente mais tarde."
+        )
     return redirect("accounts:verification-pending")

@@ -1,8 +1,13 @@
+import logging
+import smtplib
+
 from django import forms
 from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.forms import PasswordResetForm
 from django.contrib.auth.password_validation import validate_password
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 class SignUpForm(forms.Form):
@@ -65,3 +70,14 @@ class EmailLoginForm(forms.Form):
 
     def get_user(self):
         return self.user
+
+
+class SafePasswordResetForm(PasswordResetForm):
+    """Falha de SMTP é registrada no log, mas a resposta continua a mesma (sem 500 e sem
+    revelar se o e-mail existe)."""
+
+    def send_mail(self, *args, **kwargs):
+        try:
+            super().send_mail(*args, **kwargs)
+        except (OSError, smtplib.SMTPException):
+            logger.exception("Falha ao enviar o e-mail de redefinição de senha")
