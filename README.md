@@ -37,9 +37,9 @@ O mestre cria uma mesa, prepara os cenários e convida até **seis jogadores** p
 | 🔮 **Multiplayer** | Sincronizar ações e arrastos por WebSocket, acompanhar presença e recuperar a conexão automaticamente. |
 | 🔑 **Contas** | Cadastro, login por e-mail, verificação de conta e recuperação de senha. |
 
-### ✨ Magia no campo de batalha — próxima etapa
+### ✨ Magia no campo de batalha
 
-O diferencial planejado é a ferramenta de **áreas de efeito**, que permitirá escolher a forma, o tamanho, a origem e a direção de uma magia, desenhá-la sobre a grade e indicar os tokens atingidos.
+O diferencial é a ferramenta de **áreas de efeito** (botão **◎ Área**): escolha a forma ou um atalho de magia, o tamanho em quadrados ou metros, toque no mapa para a origem e arraste para apontar (passos de 45°; Shift = ângulo livre). Confirme com uma duração (30 s, 2 min, 10 min ou até remover) e o painel lista os tokens atingidos.
 
 | Forma | Representação no mapa |
 | :--- | :--- |
@@ -49,7 +49,7 @@ O diferencial planejado é a ferramenta de **áreas de efeito**, que permitirá 
 | Linha | Faixa com comprimento e largura |
 | Cilindro | Círculo com altura informativa |
 
-A grade usa **1 quadrado = 1,5 m (5 pés)**. O cálculo de atingidos será feito no servidor. A emanação da edição 2024 é uma extensão desejável, ainda não confirmada.
+A grade usa **1 quadrado = 1,5 m (5 pés)**. Um token é atingido quando o centro de algum dos seus quadrados está dentro da forma; o cálculo é feito no servidor (`apps/board/geometry.py`) e o cliente só desenha. Jogadores lançam a partir de um token que controlam (até 2 áreas por pessoa, 20 por mapa) e não veem tokens ocultos na lista de atingidos. A emanação da edição 2024 é uma extensão desejável, ainda não confirmada.
 
 ## 🎲 Como rodar
 
@@ -156,10 +156,10 @@ Se o <code>.env</code> já existir, não o sobrescreva.
 | 1 | Contas, mesas e convites | ✅ Concluída |
 | 2 | Mapas, itens e painel do mestre | ✅ Concluída |
 | 3 | Tempo real e movimentação | ✅ Concluída |
-| 4 | Áreas de efeito | ⏳ Próxima |
+| 4 | Áreas de efeito | ✅ Concluída |
 | 5 | Acabamento, robustez e entrega | ⏳ Pendente |
 
-A fase 3 registra C7 como coberto pelos testes de mesas; C8 depende das áreas da fase 4. O roadmap representa fases, não uma estimativa percentual do trabalho.
+A fase 3 registra C7 como coberto pelos testes de mesas; C8 é coberto nos testes de áreas. O roadmap representa fases, não uma estimativa percentual do trabalho.
 
 **Além do MVP:** rolagem de dados, chat, iniciativa, névoa de guerra e importação de fichas. Consulte a [especificação completa](docs/ESPECIFICACAO.md) para os requisitos e critérios de aceite.
 
@@ -199,6 +199,7 @@ Endpoint: <code>/ws/mesas/&lt;id&gt;/</code>.
 - As demais edições são feitas por HTTP e propagadas pelo WebSocket.
 - A presença é registrada por aba (<code>board.Connection</code>), mas duas abas do mesmo usuário contam como uma pessoa.
 - Sem conexão, o tabuleiro fica em somente leitura e reconecta automaticamente com backoff.
+- Áreas: <code>area.create</code> → <code>area.update</code> (em preview é efêmero, até 15/s) → <code>area.confirm</code> (congela os atingidos), além de <code>area.recalculate</code> e <code>area.remove</code>. Eventos: <code>area.updated</code> e <code>area.removed</code>. Áreas com prazo somem sozinhas; um preview cuja conexão caiu é descartado em 30 s.
 
 </details>
 
