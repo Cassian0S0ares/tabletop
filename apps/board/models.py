@@ -115,3 +115,22 @@ class ItemControl(models.Model):
 
     def __str__(self):
         return f"{self.member_id} controla {self.item_id}"
+
+
+class Connection(models.Model):
+    """Conexão WebSocket aberta (uma por aba). Base da presença (RF-058).
+
+    Fica no banco para valer com vários processos. Uma aba que caiu sem avisar (processo morto)
+    deixa de contar quando `last_seen` envelhece: o cliente manda `ping` a cada 25 s.
+    """
+
+    channel_name = models.CharField(max_length=200, primary_key=True)
+    table = models.ForeignKey(Table, on_delete=models.CASCADE, related_name="connections")
+    member = models.ForeignKey(TableMember, on_delete=models.CASCADE, related_name="connections")
+    last_seen = models.DateTimeField()
+
+    class Meta:
+        indexes = [models.Index(fields=["table", "last_seen"])]
+
+    def __str__(self):
+        return f"{self.member_id} em {self.table_id}"
