@@ -25,7 +25,6 @@ export function createStore(snapshot) {
     maps: [],
     assets: [],
     items: new Map(),
-    seq: 0,
     selectedId: null,
     view: { scale: 40, ox: 0, oy: 0 },
     showGrid: localStorage.getItem("tt.grid") !== "0",
@@ -38,16 +37,18 @@ export function createStore(snapshot) {
     touchMode: false, // último ponteiro foi toque: mostra os ícones de girar sempre
     pxPerSquare: snapshot.config?.px_per_square || 70,
     pending: new Set(), // itens com movimento aguardando o servidor
+    readOnly: true, // sem conexão com o servidor: nada pode ser alterado (RF-057)
+    online: new Set(), // ids dos participantes com a mesa aberta agora (RF-058)
 
     load(snap) {
       this.me = snap.me;
       this.isDm = snap.me.role === "dm";
       this.members = snap.members || [];
+      this.online = new Set(this.members.filter((m) => m.online).map((m) => m.id));
       this.map = snap.map;
       this.maps = snap.maps || [];
       this.assets = snap.assets || [];
       this.items = new Map((snap.items || []).map((i) => [i.id, i]));
-      this.seq = snap.seq ?? 0;
       if (!this.items.has(this.selectedId)) this.selectedId = null;
       this.drag = null;
       this.resize = null;

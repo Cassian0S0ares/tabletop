@@ -87,7 +87,7 @@ export function attachInput(canvas, store, renderer, actions) {
     }
     if (gesture?.type === "drag") {
       const item = store.items.get(gesture.id);
-      if (item) actions.commitMove(item, gesture.ox, gesture.oy); // Esc: volta ao início
+      if (item) actions.cancelDrag(item); // Esc: volta ao início, nada é gravado
     }
     if (gesture?.type === "drag" || gesture?.type === "press") {
       store.drag = null;
@@ -114,7 +114,7 @@ export function attachInput(canvas, store, renderer, actions) {
     if (pointers.size > 2) return;
 
     const p = local(e);
-    const corner = renderer.handleAt(p.x, p.y);
+    const corner = store.readOnly ? null : renderer.handleAt(p.x, p.y);
     if (corner) {
       const it = store.selected();
       gesture = {
@@ -126,7 +126,7 @@ export function attachInput(canvas, store, renderer, actions) {
       };
       return;
     }
-    if (renderer.rotateAt(p.x, p.y)) {
+    if (!store.readOnly && renderer.rotateAt(p.x, p.y)) {
       const it = store.selected();
       const [wx0, wy0] = renderer.toWorld(p.x, p.y);
       const cx = it.x + it.w / 2;
@@ -138,7 +138,8 @@ export function attachInput(canvas, store, renderer, actions) {
     const hit = renderer.hitTest(wx, wy);
     store.selectedId = hit ? hit.id : null;
     store.changed("data");
-    const movable = hit && hit.can_move && !store.pending.has(hit.id);
+    // Sem conexão (somente leitura) ou com um movimento ainda sem resposta: só desloca o mapa
+    const movable = hit && hit.can_move && !store.pending.has(hit.id) && !store.readOnly;
     if (movable) {
       gesture = { type: "press", id: hit.id, sx: p.x, sy: p.y, ox: hit.x, oy: hit.y, touch: e.pointerType === "touch" };
     } else {
@@ -213,8 +214,11 @@ export function attachInput(canvas, store, renderer, actions) {
       const dy = p.y - gesture.sy;
       if (gesture.type === "press") {
         if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+        const grabbed = store.items.get(gesture.id);
+        if (!grabbed || store.readOnly) return cancelDrag();
         gesture.type = "drag";
         canvas.classList.add("dragging");
+        actions.beginDrag(grabbed); // pede o lease; se outra pessoa já arrasta, abort() cancela
       }
       const item = store.items.get(gesture.id);
       if (!item) return cancelDrag();
@@ -264,7 +268,7 @@ export function attachInput(canvas, store, renderer, actions) {
       gesture = null;
       store.changed("view");
       if (item && target && e.type === "pointerup") actions.commitMove(item, target.tx, target.ty);
-      else if (item) actions.commitMove(item, origin.x, origin.y); // cancelado: volta ao início
+      else if (item) actions.cancelDrag(item); // cancelado: volta ao início
       return;
     }
     if (pointers.size === 0) {
@@ -294,4 +298,9 @@ export function attachInput(canvas, store, renderer, actions) {
     if (e.key === "Escape") cancelDrag();
     if (e.key === "g" || e.key === "G") actions.toggleGrid();
   });
+
+  return {
+    /** Cancela o gesto em andamento (conexão caiu, item tomado ou removido, novo snapshot). */
+    abort: cancelDrag,
+  };
 }

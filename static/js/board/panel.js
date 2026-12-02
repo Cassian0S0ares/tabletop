@@ -220,7 +220,7 @@ export function createPanel(root, store, actions) {
         sel.can_set_image && h("div", {}, h("label", {}, "Imagem do token"), imagePicker(store, sel.asset_id, (id) => id && actions.setImage(sel, id), { allowNone: false }))),
       h("h3", {}, "Minhas imagens"), uploader(), library(),
       h("h3", {}, "Participantes"),
-      h("ul", { class: "list" }, store.members.map((m) => h("li", {}, m.display_name, h("span", { class: "badge" }, m.role === "dm" ? "Mestre" : "Jogador")))));
+      h("ul", { class: "list" }, store.members.map((m) => h("li", {}, h("span", { class: "online-dot", "data-on": String(store.online.has(m.id)), title: store.online.has(m.id) ? "Online" : "Offline" }), m.display_name, h("span", { class: "badge" }, m.role === "dm" ? "Mestre" : "Jogador")))));
   }
 
   function render() {

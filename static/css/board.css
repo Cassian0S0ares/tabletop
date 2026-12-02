@@ -80,3 +80,19 @@ html, body.board-body { height: 100%; overflow: hidden; overscroll-behavior: non
 .item-bar-chip { flex: 1; padding: 3px 2px; font-size: .75rem; background: var(--bg); color: var(--text); border: 1px solid var(--line);
   border-radius: 6px; cursor: pointer; }
 .item-bar-chip:hover { background: var(--line); }
+
+/* Conexão (RF-057) e presença (RF-058) */
+.conn { width: 14px; height: 14px; min-width: 14px; padding: 0; border-radius: 50%; border: 2px solid var(--panel);
+  box-shadow: 0 0 0 1px var(--line); background: #8a8f9c; cursor: pointer; }
+.conn[data-state="online"] { background: #3ecf6e; }
+.conn[data-state="connecting"], .conn[data-state="reconnecting"] { background: #f0b429; animation: conn-pulse 1s ease-in-out infinite alternate; }
+.conn[data-state="offline"], .conn[data-state="closed"] { background: var(--danger, #e5484d); }
+@keyframes conn-pulse { from { opacity: 1; } to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .conn { animation: none !important; } }
+.presence { color: var(--muted); font-size: .85rem; white-space: nowrap; cursor: default; }
+.conn-banner { padding: 6px 12px; background: #4a3a10; color: #ffe7a3; font-size: .9rem; text-align: center;
+  border-bottom: 1px solid var(--line); }
+.conn-banner[data-state="offline"], .conn-banner[data-state="closed"] { background: #4a1518; color: #ffd0d2; }
+.conn-banner a { color: inherit; font-weight: 600; margin-left: 8px; }
+.online-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #5a5f6b; }
+.online-dot[data-on="true"] { background: #3ecf6e; }

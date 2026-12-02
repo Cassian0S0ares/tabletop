@@ -1,10 +1,11 @@
 // Ponto de entrada do tabuleiro: liga estado, API, canvas, entrada e painel.
-// Fase 2: as ações vão por HTTP e o estado dos outros participantes aparece ao atualizar (↻).
-// Fase 3: o WebSocket passa a empurrar as mudanças em tempo real.
+// O movimento de itens vai pelo WebSocket (live.js, com lease e confirmação); as demais
+// edições vão por HTTP. Em ambos os casos as mudanças chegam a todos pelo WebSocket.
 
 import { ApiError, createApi } from "./api.js";
 import { h, toast } from "./dom.js";
 import { attachInput } from "./input.js";
+import { createLive, LiveError } from "./live.js";
 import { createPanel } from "./panel.js";
 import { createToolbar } from "./toolbar.js";
 import { createRenderer } from "./render.js";
@@ -19,7 +20,7 @@ const renderer = createRenderer(canvas, store);
 const panelEl = document.getElementById("panel");
 
 function describe(error) {
-  if (error instanceof ApiError) return error.message;
+  if (error instanceof ApiError || error instanceof LiveError) return error.message;
   console.error(error);
   return "Algo deu errado. Tente novamente.";
 }
@@ -35,40 +36,17 @@ async function attempt(fn) {
   }
 }
 
-// --- Arrasto ao vivo ---------------------------------------------------------------------------
-// O caminho vai pelo WebSocket (sem banco, ~25 vezes por segundo). Só a posição FINAL é
-// gravada, pelo HTTP, quando a pessoa solta o item.
-const LIVE_INTERVAL = 40; // ms
-let liveSocket = null;
-let liveTimer = null;
-let livePending = null;
-let lastSent = 0;
-
-function sendLive(message) {
-  if (liveSocket?.readyState === 1) liveSocket.send(JSON.stringify(message));
-}
-
-function flushLive() {
-  liveTimer = null;
-  if (!livePending) return;
-  const move = livePending;
-  livePending = null;
-  lastSent = Date.now();
-  sendLive({ type: "drag", ...move });
-}
-
-function stopLive(id) {
-  clearTimeout(liveTimer);
-  liveTimer = null;
-  livePending = null;
-  sendLive({ type: "drag_end", id });
-}
-
 // --- Tempo real (WebSocket) -------------------------------------------------------------------
+// O servidor manda um snapshot ao conectar e depois os eventos com `seq` (live.js cuida da ordem,
+// das lacunas e da reconexão). Sem conexão, o tabuleiro fica em somente leitura (RF-057).
+const tableId = location.pathname.match(/mesas\/([0-9a-f-]{36})/)?.[1];
+const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/mesas/${tableId}/`;
+let inputCtl = null; // preenchido por attachInput, mais abaixo
+
 function applyRemoteItem(item, map) {
   if (store.drag?.id === item.id || store.resize?.id === item.id) return; // eu mesmo estou mexendo
   store.remote.delete(item.id); // chegou a posição gravada: some o movimento provisório
-  if (map && store.map && map.id !== store.map.id) return void reloadState();
+  if (map && store.map && map.id !== store.map.id) return void live.sync();
   const current = store.items.get(item.id);
   if (current && item.version < current.version) return; // evento atrasado
   if (map && store.map && (map.cols !== store.map.cols || map.rows !== store.map.rows)) syncMap(map);
@@ -78,53 +56,114 @@ function applyRemoteItem(item, map) {
   store.changed(structural ? "data" : "view"); // só mudou a posição: não refaz o painel
 }
 
-function connectLive() {
-  const match = location.pathname.match(/mesas\/([0-9a-f-]{36})/);
-  if (!match || !("WebSocket" in window)) return;
-  const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/mesas/${match[1]}/`;
-  let socket;
-  let attempts = 0;
-  let wasConnected = false;
-  let lost = false;
+/** Interrompe o arrasto local (o item volta à posição do servidor). */
+function abortDrag(id, message) {
+  if (store.drag?.id !== id) return;
+  inputCtl?.abort();
+  if (message) toast(message, true);
+}
 
-  const open = () => {
-    socket = new WebSocket(url);
-    liveSocket = socket;
-    socket.onopen = () => {
-      attempts = 0;
-      if (wasConnected) reloadState(); // pode ter perdido eventos enquanto estava fora
-      if (lost) toast("Conexão restabelecida.");
-      lost = false;
-      wasConnected = true;
-    };
-    socket.onmessage = (event) => {
-      const msg = JSON.parse(event.data);
-      if (msg.type === "item") applyRemoteItem(msg.item, msg.map);
-      else if (msg.type === "drag") {
-        const item = store.items.get(msg.id);
-        if (!item || store.drag?.id === msg.id) return;
-        const e = store.remote.get(msg.id);
-        if (e) Object.assign(e, { tx: msg.x, ty: msg.y });
-        else store.remote.set(msg.id, { x: item.x, y: item.y, tx: msg.x, ty: msg.y });
-        store.changed("view");
-      } else if (msg.type === "drag_end") {
-        if (store.remote.delete(msg.id)) store.changed("view");
-      }
-      else if (msg.type === "removed" && store.items.has(msg.id)) {
-        store.removeItem(msg.id);
+const live = createLive(wsUrl, {
+  onSnapshot(snap) {
+    const mapChanged = store.map?.id !== snap.map?.id;
+    if (store.drag) inputCtl?.abort();
+    store.load(snap);
+    if (mapChanged) renderer.fit();
+    store.changed("data");
+  },
+  onEvent(msg) {
+    const p = msg.payload || {};
+    if (msg.type === "item.updated") {
+      applyRemoteItem(p.item, p.map);
+    } else if (msg.type === "item.deleted") {
+      abortDrag(p.item_id, "O item foi removido.");
+      store.remote.delete(p.item_id);
+      if (store.items.has(p.item_id)) {
+        store.removeItem(p.item_id);
         store.changed("data");
-      } else if (msg.type === "reload") reloadState();
-      if (msg.type === "removed") store.remote.delete(msg.id);
-    };
-    socket.onclose = (event) => {
-      if (event.code === 4401 || event.code === 4404) return; // sem acesso: não insiste
-      if (!lost && wasConnected) toast("Conexão perdida. Reconectando…", true);
-      lost = true;
-      setTimeout(open, Math.min(1000 * 2 ** attempts++, 10000));
-    };
-  };
-  open();
-  setInterval(() => socket?.readyState === 1 && socket.send(JSON.stringify({ type: "ping" })), 25000);
+      }
+    } else if (msg.type === "members.updated") {
+      store.members = p.members;
+      store.online = new Set(p.members.filter((m) => m.online).map((m) => m.id));
+      store.changed("data");
+    }
+  },
+  onEphemeral(msg) {
+    const p = msg.payload || {};
+    if (msg.type === "item.dragging") {
+      const item = store.items.get(p.item_id);
+      if (!item || store.drag?.id === p.item_id) return;
+      const e = store.remote.get(p.item_id);
+      if (e) Object.assign(e, { tx: p.x, ty: p.y });
+      else store.remote.set(p.item_id, { x: item.x, y: item.y, tx: p.x, ty: p.y });
+      store.changed("view");
+    } else if (msg.type === "item.released") {
+      if (store.remote.delete(p.item_id)) store.changed("view");
+    } else if (msg.type === "item.grabbed") {
+      // O mestre tomou o item que eu arrastava (C2): o arrasto é cancelado
+      if (p.by !== store.me.member_id) abortDrag(p.item_id, `${store.memberName(p.by)} pegou este item.`);
+    } else if (msg.type === "presence.update") {
+      store.online = new Set(p.online);
+      store.changed("data");
+    }
+  },
+  onStatus(status, info) {
+    store.readOnly = status !== "online";
+    if (store.readOnly && store.drag) inputCtl?.abort(); // arrasto em andamento é cancelado
+    showConnection(status, info);
+    store.changed("data");
+  },
+});
+
+const STATUS_TEXT = {
+  connecting: ["Conectando…", "Conectando ao servidor…"],
+  online: ["Conectado", ""],
+  reconnecting: ["Reconectando…", "Conexão perdida. Reconectando… (somente leitura)"],
+  offline: ["Offline", "Sem internet. O mapa volta a atualizar quando a conexão voltar (somente leitura)."],
+  closed: ["Desconectado", ""],
+};
+
+function showConnection(status, info) {
+  const [label, banner] = STATUS_TEXT[status];
+  const dot = document.getElementById("conn");
+  dot.dataset.state = status;
+  dot.title = label;
+  dot.setAttribute("aria-label", `Conexão: ${label}`);
+  const bar = document.getElementById("conn-banner");
+  const text = info || banner;
+  bar.hidden = !text || status === "connecting";
+  bar.dataset.state = status;
+  bar.querySelector("span").textContent = text;
+  bar.querySelector("a").hidden = status !== "closed";
+}
+
+function renderPresence() {
+  const el = document.getElementById("presence");
+  const online = store.members.filter((m) => store.online.has(m.id));
+  el.textContent = `👥 ${online.length}`;
+  el.title = online.length ? `Online: ${online.map((m) => m.display_name).join(", ")}` : "Ninguém online";
+}
+store.subscribe((kind) => kind === "data" && renderPresence());
+
+// Arrasto: o caminho vai como mensagem efêmera (até 15 por segundo, sem banco); só a posição
+// final é gravada, por item.move, quando a pessoa solta o item.
+const DRAG_INTERVAL = 66; // ms
+let dragTimer = null;
+let dragPending = null;
+let dragSentAt = 0;
+
+function flushDrag() {
+  dragTimer = null;
+  if (!dragPending) return;
+  live.send({ type: "item.drag", payload: dragPending });
+  dragPending = null;
+  dragSentAt = Date.now();
+}
+
+function stopDragStream() {
+  clearTimeout(dragTimer);
+  dragTimer = null;
+  dragPending = null;
 }
 
 function syncMap(map) {
@@ -132,7 +171,9 @@ function syncMap(map) {
   store.maps = store.maps.map((m) => (m.id === map.id ? map : m));
 }
 
+/** Estado completo do servidor: pelo WebSocket se conectado (coerente com o `seq`), senão HTTP. */
 async function reloadState() {
+  if (live.online()) return live.sync();
   const snap = await attempt(() => api.state());
   if (snap) {
     store.load(snap);
@@ -151,37 +192,40 @@ const actions = {
     store.changed("data");
   },
 
-  /** Envia a posição durante o arrasto (no máximo a cada ~60 ms) para os outros verem o caminho. */
+  /** Começou a arrastar: pede o *lease* (C1: se outra pessoa já arrasta, o arrasto é cancelado). */
+  beginDrag(item) {
+    live.command("item.grab", { item_id: item.id }).catch((error) => abortDrag(item.id, describe(error)));
+  },
+
+  /** Envia a posição durante o arrasto (no máximo 15 vezes por segundo) para os outros verem. */
   streamMove(item, x, y) {
-    livePending = { id: item.id, x, y };
-    if (liveTimer) return;
-    liveTimer = setTimeout(flushLive, Math.max(0, LIVE_INTERVAL - (Date.now() - lastSent)));
+    dragPending = { item_id: item.id, x, y };
+    if (dragTimer) return;
+    dragTimer = setTimeout(flushDrag, Math.max(0, DRAG_INTERVAL - (Date.now() - dragSentAt)));
+  },
+
+  /** Arrasto cancelado (Esc, queda de conexão, item tomado): solta o *lease*, nada é gravado. */
+  cancelDrag(item) {
+    stopDragStream();
+    live.send({ type: "item.release", payload: { item_id: item.id } });
+    store.changed("view");
   },
 
   async commitMove(item, x, y) {
-    const id = item.id;
-    try {
-      await actions.persistMove(item, x, y);
-    } finally {
-      stopLive(id); // os outros param de mostrar o arrasto provisório e usam a posição gravada
-    }
-  },
-
-  async persistMove(item, x, y) {
-    if (Number(item.x) === x && Number(item.y) === y) return store.changed("view");
+    stopDragStream();
+    if (Number(item.x) === x && Number(item.y) === y) return actions.cancelDrag(item);
     const previous = { x: item.x, y: item.y };
-    store.pending.add(item.id);
+    store.pending.add(item.id); // um comando pendente por item (§7.4, item 6)
     item.x = x; // otimista; o servidor confirma ou corrige abaixo
     item.y = y;
     store.changed("view");
     try {
-      const result = await api.moveItem(item.id, x, y, item.version);
+      const result = await live.command("item.move", { item_id: item.id, x, y, base_version: item.version });
       store.upsertItem(result.item);
-      store.seq = result.seq;
     } catch (error) {
-      if (error instanceof ApiError && error.code === "stale_version" && error.detail.current) {
+      if (error.code === "stale_version" && error.detail.current) {
         store.upsertItem(error.detail.current); // alguém mexeu antes: fica o estado do servidor
-      } else if (error instanceof ApiError && error.code === "not_found") {
+      } else if (error.code === "item_not_found") {
         store.removeItem(item.id);
       } else {
         item.x = previous.x;
@@ -202,7 +246,6 @@ const actions = {
       const result = await api.adjustItem(item.id, item.version, changes);
       store.upsertItem(result.item);
       if (result.map) syncMap(result.map);
-      store.seq = result.seq;
     } catch (error) {
       toast(describe(error), true);
       await reloadState();
@@ -396,8 +439,20 @@ const actions = {
   },
 };
 
+// Sem conexão, nada é alterado: o servidor é a fonte da verdade e não há fila offline (§7.4).
+const WRITES = ["adjust", "commitResize", "commitRotate", "dropFile", "uploadAsset", "deleteAsset", "createItem",
+  "saveItem", "toggleLock", "moveLayer", "deleteItem", "setImage", "createMap", "updateMap", "activateMap", "deleteMap"];
+for (const name of WRITES) {
+  const fn = actions[name];
+  actions[name] = (...args) => {
+    if (!store.readOnly) return fn(...args);
+    toast("Sem conexão: somente leitura até reconectar.", true);
+    return Promise.resolve(false);
+  };
+}
+
 // --- Ligações ---------------------------------------------------------------------------------
-attachInput(canvas, store, renderer, actions);
+inputCtl = attachInput(canvas, store, renderer, actions);
 createPanel(panelEl, store, actions);
 createToolbar(panelEl.parentElement, canvas, store, actions);
 
@@ -410,6 +465,7 @@ on("btn-grid", () => actions.toggleGrid());
 on("btn-refresh", async () => {
   if (await reloadState()) toast("Estado atualizado.");
 });
+on("conn", () => toast(document.getElementById("conn").title));
 on("btn-center", () => {
   const mine = store.myTokens().find((i) => i.kind === "token") || store.sortedItems().find((i) => i.kind === "token");
   if (!mine) return toast("Você não tem token para centralizar.");
@@ -458,4 +514,4 @@ document.getElementById("btn-grid").setAttribute("aria-pressed", String(store.sh
 // O painel começa fechado para o mapa ocupar a tela toda; o botão "Painel" abre.
 renderer.resize();
 renderer.fit();
-connectLive();
+renderPresence();
