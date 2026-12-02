@@ -1,90 +1,266 @@
-# Tabletop
+<div align="center">
+  <img src="docs/assets/tabletop-banner.svg" alt="Tabletop — Toda aventura começa em uma mesa." width="100%">
 
-Tabletop virtual para RPG de mesa (D&D 5e, edição de 2024) feito em Django: mapa em grade, tokens e
-sincronização em tempo real entre mestre e jogadores. Especificação completa em
-[`docs/ESPECIFICACAO.md`](docs/ESPECIFICACAO.md).
+  <p>
+    <img alt="Python 3.12+" src="https://img.shields.io/badge/Python-3.12%2B-29463D?style=flat-square&amp;logo=python&amp;logoColor=F1D3A1">
+    <img alt="Django 6" src="https://img.shields.io/badge/Django-6.0-29463D?style=flat-square&amp;logo=django&amp;logoColor=F1D3A1">
+    <img alt="WebSocket" src="https://img.shields.io/badge/WebSocket-tempo%20real-755533?style=flat-square">
+    <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-banco-29463D?style=flat-square&amp;logo=postgresql&amp;logoColor=F1D3A1">
+    <img alt="D&D 2024" src="https://img.shields.io/badge/D%26D-5e%20%7C%202024-783D42?style=flat-square">
+  </p>
 
-## Estado atual
+  <strong>Uma mesa virtual para jogar RPG com seus amigos, onde quer que estejam.</strong>
 
-| Fase | Conteúdo | Situação |
-|---|---|---|
-| 0 | Fundação (projeto, CI, banco, `/saude/`) | feita |
-| 1 | Contas, mesas e convites | feita |
-| 2 | Mapa, itens e painel do mestre | feita  |
-| 3 | Tempo real e movimentação | feita (C7 é coberto nos testes de mesas; C8 depende das áreas da Fase 4) |
-| 4 | Áreas de efeito | a fazer |
-| 5 | Acabamento e entrega | a fazer |
+  <p><a href="#-a-aventura">A aventura</a> · <a href="#-como-rodar">Como rodar</a> · <a href="#-diário-da-campanha">Roadmap</a> · <a href="#-por-trás-do-tabuleiro">Arquitetura</a> · <a href="docs/ESPECIFICACAO.md">Especificação</a></p>
+</div>
 
-## Como rodar (atalho)
+---
 
-```powershell
-run.bat            # Windows (duplo clique também funciona)
-./run.sh           # Linux, macOS ou Git Bash
-./run.sh 9000      # outra porta (o padrão é 8000)
-```
+## 🗺️ A aventura
 
-Na primeira vez o script cria o `.venv`, instala as dependências, cria o `.env` (com SQLite local,
-sem precisar do Supabase) e aplica as migrações. Depois é só rodar de novo. Acesse
-`http://localhost:8000/`.
+O **Tabletop** é uma aplicação web de RPG de mesa (*Virtual Tabletop*, ou VTT), criada para facilitar sessões de **Dungeons & Dragons 5e, edição de 2024**. A proposta é reunir mestre e jogadores em um tabuleiro compartilhado, sem precisar depender de outra ferramenta para organizar mapas, personagens e movimentação durante a partida.
 
-## Como rodar (passo a passo, Windows PowerShell)
+O mestre cria uma mesa, prepara os cenários e convida até **seis jogadores** por link ou código. Cada participante vê o mesmo mapa ativo, acompanha os movimentos em tempo real e interage com os tokens que tem permissão para controlar.
 
-```powershell
+<img src="docs/assets/battlefield.svg" alt="Ilustração conceitual de um tabuleiro de RPG com personagens, inimigos e área de magia planejada, acompanhado dos papéis de mestre e jogador." width="100%">
+
+> A imagem acima representa a proposta visual do projeto, não uma captura da interface atual.
+
+### ⚔️ O que já está na mesa
+
+| Recurso | O que permite fazer |
+| :--- | :--- |
+| 🏰 **Mesas e convites** | Criar mesas, convidar jogadores por link ou código e gerenciar participantes. |
+| 🛡️ **Mestre e jogadores** | Definir permissões de controle, bloquear itens e gerenciar personagens, NPCs e objetos. |
+| 🗺️ **Mapas interativos** | Criar cenários em grade quadrada, navegar com zoom e deslocamento e alternar o mapa ativo. |
+| 🖼️ **Biblioteca de imagens** | Enviar imagens e reutilizá-las em mapas, objetos e tokens; jogadores podem personalizar os tokens sob seu controle. |
+| 🔮 **Multiplayer** | Sincronizar ações e arrastos por WebSocket, acompanhar presença e recuperar a conexão automaticamente. |
+| 🔑 **Contas** | Cadastro, login por e-mail, verificação de conta e recuperação de senha. |
+
+### ✨ Magia no campo de batalha — próxima etapa
+
+O diferencial planejado é a ferramenta de **áreas de efeito**, que permitirá escolher a forma, o tamanho, a origem e a direção de uma magia, desenhá-la sobre a grade e indicar os tokens atingidos.
+
+| Forma | Representação no mapa |
+| :--- | :--- |
+| Esfera | Círculo definido por um raio |
+| Cone | Área triangular orientada |
+| Cubo | Quadrado de lado definido |
+| Linha | Faixa com comprimento e largura |
+| Cilindro | Círculo com altura informativa |
+
+A grade usa **1 quadrado = 1,5 m (5 pés)**. O cálculo de atingidos será feito no servidor. A emanação da edição 2024 é uma extensão desejável, ainda não confirmada.
+
+## 🎲 Como rodar
+
+### Requisitos
+
+- [Python 3.12 ou superior](https://www.python.org/downloads/)
+- [Git](https://git-scm.com/downloads)
+- Um navegador moderno
+
+Para experimentar localmente, **não é necessário criar conta no Supabase nem instalar Redis**. Os scripts configuram SQLite e a camada de canais em memória por padrão.
+
+### 1. Clone o repositório
+
+~~~bash
+git clone https://github.com/Cassian0S0ares/tabletop.git
+cd tabletop
+~~~
+
+### 2. Inicie o servidor
+
+<table>
+<tr><th align="left">🪟 Windows</th><th align="left">🐧 Linux / macOS / Git Bash</th></tr>
+<tr><td>
+
+~~~powershell
+.\run.bat
+~~~
+
+Também funciona com duplo clique em <code>run.bat</code>.
+
+</td><td>
+
+~~~bash
+bash run.sh
+~~~
+
+Para usar outra porta:
+
+~~~bash
+bash run.sh 9000
+~~~
+
+</td></tr>
+</table>
+
+Na primeira execução, o script cria o ambiente virtual <code>.venv</code>, instala as dependências, cria o <code>.env</code> se ainda não existir e aplica as migrações. Nas próximas vezes, basta repetir o comando.
+
+**Acesse:** [http://localhost:8000/](http://localhost:8000/). Para encerrar o servidor, pressione <kbd>Ctrl</kbd> + <kbd>C</kbd>. No Windows, também é possível escolher outra porta com <code>.\run.bat 9000</code>.
+
+### 3. Comece sua primeira campanha
+
+1. Cadastre uma conta e confirme seu e-mail. No modo local sem SMTP, o link de confirmação aparece no terminal do servidor.
+2. Faça login, crie uma mesa e prepare o primeiro mapa.
+3. Gere um convite para um jogador.
+4. Para testar o multiplayer na mesma máquina, abra outro navegador ou uma janela anônima, cadastre outra conta e entre pelo convite.
+5. Atribua um token ao jogador e experimente movimentá-lo com as duas sessões abertas.
+
+> Os scripts iniciam um servidor de desenvolvimento. Para acesso externo ou produção, configure hospedagem, HTTPS, hosts permitidos, banco e Redis conforme o ambiente.
+
+<details>
+<summary><strong>⚙️ Instalação manual (Windows e Linux)</strong></summary>
+
+**Windows — PowerShell**
+
+~~~powershell
 python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements-dev.txt
-copy .env.example .env      # depois edite o .env (veja abaixo)
-.venv\Scripts\python manage.py migrate
-.venv\Scripts\python manage.py runserver
-```
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+Copy-Item .env.example .env
+~~~
 
-Em Linux/macOS, troque `.venv\Scripts\python` por `.venv/bin/python` e `copy` por `cp`.
+Edite o <code>.env</code> e deixe <code>DATABASE_URL=</code> para usar SQLite. Depois:
 
-### Configuração (`.env`)
+~~~powershell
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py runserver
+~~~
 
-- `DJANGO_SECRET_KEY`: obrigatória fora do modo debug.
-- `DATABASE_URL`: PostgreSQL do Supabase. Troque `[YOUR-DATABASE-PASSWORD]` pela senha do banco.
-  Se estiver vazia, o projeto usa SQLite local (`db.sqlite3`). Se a conexão direta do Supabase
-  falhar, use a string do *Session pooler* mostrada no painel (a conexão direta é IPv6).
-- `REDIS_URL`: vazio = camada de canais e cache em memória (serve com 1 processo). Com mais de
-  um processo em produção, o Redis é obrigatório: ele guarda os *leases* de arrasto e a
-  deduplicação de comandos, além de levar os eventos entre processos.
-- `EMAIL_HOST` e relacionados: vazio = e-mails (verificação, redefinição de senha) saem no console.
+**Linux / macOS**
 
-O arquivo `.env` está no `.gitignore`. **Nunca** faça commit dele.
+~~~bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+cp .env.example .env
+~~~
 
-## Testes e qualidade
+Edite o <code>.env</code> e deixe <code>DATABASE_URL=</code> para usar SQLite. Depois:
 
-```powershell
-.venv\Scripts\python -m pytest
-.venv\Scripts\python -m ruff check .
-.venv\Scripts\python -m ruff format --check .
-```
+~~~bash
+.venv/bin/python manage.py migrate
+.venv/bin/python manage.py runserver
+~~~
 
-Os testes usam SQLite em memória por padrão e **nunca** tocam o banco do `.env`. Para rodar contra
-PostgreSQL, defina `TEST_DATABASE_URL`. O CI (GitHub Actions) faz isso.
+Se o <code>.env</code> já existir, não o sobrescreva.
 
-## Estrutura
+</details>
 
-```
-config/          settings, urls, asgi
-apps/accounts/   usuário (login por e-mail), verificação de e-mail
-apps/tables/     mesas, participantes, convites (regras em services.py)
-apps/board/      mapas, itens, imagens (services/, permissions.py, api.py)
-apps/core/       /saude/
-templates/ static/ (js/board = tabuleiro em canvas) tests/ docs/
-```
+## 📜 Diário da campanha
 
-As regras de negócio e de autorização ficam em `services.py`, e as views só chamam os serviços.
-Isso permite reaproveitar as mesmas regras nos consumers WebSocket.
+<img src="docs/assets/campaign-roadmap.svg" alt="Roadmap: fundação, mesas, tabuleiro e tempo real concluídos; magias e entrega pendentes." width="100%">
 
-## Tempo real (WebSocket `/ws/mesas/<id>/`)
+| Fase | Missão | Estado |
+| :---: | :--- | :--- |
+| 0 | Fundação, banco, CI e rota de saúde | ✅ Concluída |
+| 1 | Contas, mesas e convites | ✅ Concluída |
+| 2 | Mapas, itens e painel do mestre | ✅ Concluída |
+| 3 | Tempo real e movimentação | ✅ Concluída |
+| 4 | Áreas de efeito | ⏳ Próxima |
+| 5 | Acabamento, robustez e entrega | ⏳ Pendente |
 
-- Ao conectar (e a cada `sync.request`) o servidor manda `state.snapshot`. Depois chegam os
-  eventos persistentes (`item.updated`, `item.deleted`, `members.updated`), cada um com o `seq`
-  da mesa; o cliente (`static/js/board/live.js`) aplica em ordem, ignora repetidos e pede um
-  snapshot novo quando há lacuna.
-- Movimento: `item.grab` (pede o *lease*; o mestre pode tomá-lo) → `item.drag` (efêmero, sem
-  banco) → `item.move` (grava, responde `ack`/`error` e é idempotente pelo `id` do comando).
-  As demais edições continuam por HTTP e também chegam a todos pelo WebSocket.
-- Presença por aba (`board.Connection`): duas abas contam como uma pessoa.
-- Sem conexão a interface fica em somente leitura e reconecta sozinha com *backoff*.
+A fase 3 registra C7 como coberto pelos testes de mesas; C8 depende das áreas da fase 4. O roadmap representa fases, não uma estimativa percentual do trabalho.
+
+**Além do MVP:** rolagem de dados, chat, iniciativa, névoa de guerra e importação de fichas. Consulte a [especificação completa](docs/ESPECIFICACAO.md) para os requisitos e critérios de aceite.
+
+## 🧙 Por trás do tabuleiro
+
+| Tecnologia | Responsabilidade |
+| :--- | :--- |
+| Python + Django | Backend, autenticação, regras de negócio e permissões |
+| Django Channels + Daphne | Servidor ASGI e WebSockets |
+| Redis | Eventos entre processos, leases e deduplicação de comandos |
+| SQLite / PostgreSQL (Supabase) | Persistência local e banco configurável |
+| HTML, JavaScript e Canvas | Interface e renderização do tabuleiro |
+| Pillow | Validação e processamento de imagens |
+| Pytest, Ruff, GitHub Actions | Testes, qualidade e integração contínua |
+
+### Comunicação em tempo real
+
+~~~mermaid
+flowchart LR
+    M["Mestre"] --> B["Tabuleiro · Canvas"]
+    J["Jogadores"] --> B
+    B <-->|HTTP / WebSocket| D["Django + Channels"]
+    D --> S["Serviços e permissões"]
+    S <--> P[("SQLite / PostgreSQL")]
+    D <--> R[("Redis ou memória")]
+~~~
+
+O servidor é a autoridade sobre as ações da mesa: o cliente não decide sozinho quem pode mover ou editar um item.
+
+<details>
+<summary><strong>🔧 Protocolo WebSocket</strong></summary>
+
+Endpoint: <code>/ws/mesas/&lt;id&gt;/</code>.
+
+- Ao conectar ou receber <code>sync.request</code>, o servidor envia <code>state.snapshot</code>. Eventos persistentes (<code>item.updated</code>, <code>item.deleted</code>, <code>members.updated</code>) possuem um <code>seq</code>; o cliente aplica em ordem, ignora duplicatas e solicita novo snapshot quando identifica lacunas.
+- Arrastar um item: <code>item.grab</code> (lease; o mestre pode tomá-lo) → <code>item.drag</code> (prévia efêmera, sem gravação) → <code>item.move</code> (posição persistida, <code>ack</code>/<code>error</code>, idempotência pelo ID do comando).
+- As demais edições são feitas por HTTP e propagadas pelo WebSocket.
+- A presença é registrada por aba (<code>board.Connection</code>), mas duas abas do mesmo usuário contam como uma pessoa.
+- Sem conexão, o tabuleiro fica em somente leitura e reconecta automaticamente com backoff.
+
+</details>
+
+### Estrutura do projeto
+
+~~~text
+tabletop/
+├── apps/
+│   ├── accounts/      # Autenticação e verificação de e-mail
+│   ├── tables/        # Mesas, membros e convites
+│   ├── board/         # Mapas, itens, imagens e permissões
+│   └── core/          # Rota /saude/
+├── config/            # Settings, URLs e ASGI
+├── templates/         # Interface HTML
+├── static/js/board/   # Canvas e sincronização do tabuleiro
+├── tests/             # Testes automatizados
+├── docs/              # Especificação e recursos visuais
+├── run.bat            # Inicialização no Windows
+└── run.sh             # Inicialização no Linux/macOS
+~~~
+
+As regras de negócio e autorização ficam nos serviços, compartilhados pelas views HTTP e pelos consumers WebSocket.
+
+## 🔐 Configuração do ambiente
+
+O arquivo <code>.env.example</code> fornece as variáveis necessárias. **Nunca publique o seu <code>.env</code>**, que pode conter credenciais.
+
+| Variável | Finalidade |
+| :--- | :--- |
+| <code>DJANGO_SECRET_KEY</code> | Chave secreta do Django; obrigatória fora do modo debug |
+| <code>DJANGO_DEBUG</code> | Modo de desenvolvimento; desabilite em produção |
+| <code>DJANGO_ALLOWED_HOSTS</code> | Hosts aceitos pelo Django |
+| <code>DJANGO_CSRF_TRUSTED_ORIGINS</code> | Origens confiáveis para CSRF |
+| <code>DATABASE_URL</code> | Vazio para SQLite; preencha com a URL do PostgreSQL para usar Supabase |
+| <code>REDIS_URL</code> | Vazio para canais/cache em memória com um processo; obrigatório para múltiplos processos |
+| <code>EMAIL_HOST</code> e relacionados | Configuração SMTP; quando vazio, mensagens de e-mail aparecem no console |
+
+Ao usar Supabase, substitua o marcador de senha da URL pela credencial real. Se a conexão direta IPv6 falhar, use a string do *Session pooler* disponibilizada no painel. Para produção, configure HTTPS/WSS, armazenamento persistente e credenciais seguras; não use o servidor de desenvolvimento.
+
+## 🧪 Testes e qualidade
+
+Instale as dependências de desenvolvimento antes de executar os testes:
+
+~~~bash
+python -m pip install -r requirements-dev.txt
+python -m pytest
+python -m ruff check .
+python -m ruff format --check .
+~~~
+
+Execute os comandos dentro do ambiente virtual ativo, ou substitua <code>python</code> por <code>.venv/bin/python</code> no Linux/macOS e <code>.\.venv\Scripts\python.exe</code> no Windows.
+
+Os testes usam SQLite em memória por padrão, sem tocar o banco configurado no <code>.env</code>. Para testar com PostgreSQL, defina <code>TEST_DATABASE_URL</code> apontando para um banco exclusivo de testes. O CI do GitHub Actions também realiza testes com PostgreSQL.
+
+---
+
+<div align="center">
+
+  <sub>⚔️ Um projeto de engenharia de software para quem gosta de RPG de mesa.</sub>
+
+  <p><strong>Prepare o mapa. Reúna a party. Que comece a aventura.</strong></p>
+
+  <a href="docs/ESPECIFICACAO.md">Ler a especificação técnica</a>
+
+</div>
