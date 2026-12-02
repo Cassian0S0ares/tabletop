@@ -160,7 +160,7 @@ export function createRenderer(canvas, store) {
   // --- Desenho -------------------------------------------------------------------------------
   function position(item) {
     const d = store.drag;
-    return d && d.id === item.id ? [d.x, d.y] : [item.x, item.y];
+    return d && d.id === item.id ? [d.tx, d.ty] : [item.x, item.y]; // segue o ponteiro, preso aos limites
   }
 
   function drawImageItem(item, img, x, y) {
@@ -225,9 +225,6 @@ export function createRenderer(canvas, store) {
     ctx.lineWidth = selected ? 0.1 : 0.07;
     ctx.strokeStyle = selected ? "#ffffff" : item.can_move && !store.isDm ? "#9b86ff" : "rgba(0,0,0,.65)";
     ctx.stroke();
-    if (view().scale >= 26) {
-      label(item.name, cx, y + item.h + 0.18, 0.26, "#e8eaf0");
-    }
   }
 
   function drawBadges(item, x, y) {
@@ -270,15 +267,6 @@ export function createRenderer(canvas, store) {
     ctx.lineWidth = 2 / v.scale;
     ctx.strokeStyle = "rgba(255,255,255,.45)";
     ctx.strokeRect(0, 0, cols, rows);
-
-    // Casa de destino do arrasto
-    if (store.drag) {
-      const item = store.items.get(store.drag.id);
-      if (item) {
-        ctx.fillStyle = "rgba(124,92,255,.28)";
-        ctx.fillRect(store.drag.tx, store.drag.ty, item.w, item.h);
-      }
-    }
 
     for (const kind of ["object", "token"]) {
       for (const item of items.filter((i) => i.kind === kind)) {

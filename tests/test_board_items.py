@@ -191,16 +191,17 @@ def test_player_moves_only_controlled_token(dm_member, player_member, mk_item):
     assert (theirs.x, theirs.y) == (2, 2)  # nada mudou
 
 
-def test_player_move_must_be_grid_aligned_and_in_bounds(player_member, mk_item):
+def test_player_moves_freely_but_stays_in_bounds(player_member, mk_item):
     mine = mk_item(controller_ids=[player_member.pk])
     for x, y, expected in [
-        (3.5, 3, "invalid_value"),
         (25, 3, "out_of_bounds"),
         (-1, 0, "out_of_bounds"),
     ]:
         with pytest.raises(BoardError) as exc:
             items.move_item(player_member, mine.pk, x, y, 1)
         assert code_of(exc) == expected
+    moved, _ = items.move_item(player_member, mine.pk, 3.5, 4.25, 1)  # livre, sem encaixe
+    assert (float(moved.x), float(moved.y)) == (3.5, 4.25)
 
 
 def test_locked_item_cannot_be_moved_by_player(dm_member, player_member, mk_item):

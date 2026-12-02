@@ -75,8 +75,6 @@ def _validate_geometry(item: MapItem, active_map: Map, *, free: bool) -> None:
             raise BoardError(
                 "invalid_size", "Token deve ser quadrado, com 1, 2, 3 ou 4 quadrados de lado."
             )
-        if not free and not (_is_integer(item.x) and _is_integer(item.y)):
-            raise BoardError("invalid_value", "Token deve ficar alinhado aos quadrados.")
     else:
         if not (0 < item.w <= MAX_OBJECT_SIZE and 0 < item.h <= MAX_OBJECT_SIZE):
             raise BoardError("invalid_size", "Tamanho inválido (até 100 quadrados por lado).")

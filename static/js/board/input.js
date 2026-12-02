@@ -18,9 +18,9 @@ export function attachInput(canvas, store, renderer, actions) {
 
   function snapped(item, x, y) {
     const { cols, rows } = store.map;
-    const free = store.isDm && (store.freeMove || false);
-    let nx = free ? Math.round(x * 100) / 100 : Math.round(x);
-    let ny = free ? Math.round(y * 100) / 100 : Math.round(y);
+    // Movimento livre para todos: fica exatamente onde foi solto (precisão de 0,01 quadrado)
+    let nx = Math.round(x * 100) / 100;
+    let ny = Math.round(y * 100) / 100;
     nx = Math.min(Math.max(nx, 0), cols - item.w);
     ny = Math.min(Math.max(ny, 0), rows - item.h);
     return [nx, ny];

@@ -173,7 +173,7 @@ export function createPanel(root, store, actions) {
     const sel = store.selected();
     return h("div", {},
       check("Permitir mover imagens de fundo", store.editBackground, (v) => { store.editBackground = v; store.changed("view"); }),
-      check("Mover sem encaixar na grade", store.freeMove, (v) => { store.freeMove = v; }),
+      check("Ajuste fino ao redimensionar imagens de mapa (0,01)", store.freeMove, (v) => { store.freeMove = v; }),
       h("h3", {}, "Itens do mapa"), itemList(),
       sel && itemEditor(sel),
       newItemForm());
