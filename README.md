@@ -10,8 +10,8 @@ sincronização em tempo real entre mestre e jogadores. Especificação completa
 |---|---|---|
 | 0 | Fundação (projeto, CI, banco, `/saude/`) | feita |
 | 1 | Contas, mesas e convites | feita |
-| 2 | Mapa, itens e painel do mestre | feita (sem tempo real: outros veem as mudanças ao atualizar ↻) |
-| 3 | Tempo real e movimentação | a fazer |
+| 2 | Mapa, itens e painel do mestre | feita  |
+| 3 | Tempo real e movimentação | em andamento: WebSocket já difunde itens e o arrasto ao vivo; faltam presença, reconexão com contagem de eventos e cenários de conflito |
 | 4 | Áreas de efeito | a fazer |
 | 5 | Acabamento e entrega | a fazer |
 

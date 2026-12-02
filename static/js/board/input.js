@@ -32,58 +32,62 @@ export function attachInput(canvas, store, renderer, actions) {
     return [nx, ny];
   }
 
-  /** Novo retângulo ao arrastar uma alça (canto oposto fixo). Calcula na caixa VISUAL e
-   *  devolve x, y, w, h do item (convertendo de volta quando está girado 90°/270°). */
+  /** Novo retângulo ao arrastar uma alça. Trabalha no referencial do item (já girado): o canto
+   *  oposto fica fixo no mundo. Devolve x, y, w, h do item. */
   function resizedRect(item, corner, wx, wy, shift) {
     const { cols, rows } = store.map;
-    const o = gesture.orig; // caixa visual original
+    const o = gesture.orig;
+    const rad = (o.rot * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const dx = wx - o.cx;
+    const dy = wy - o.cy;
+    const lx = dx * cos + dy * sin; // ponteiro no referencial do item
+    const ly = -dx * sin + dy * cos;
     const left = corner.includes("w");
     const top = corner.includes("n");
-    const ax = left ? o.x + o.w : o.x; // âncora (canto oposto)
-    const ay = top ? o.y + o.h : o.y;
+    const ax = left ? o.w / 2 : -o.w / 2; // âncora = canto oposto
+    const ay = top ? o.h / 2 : -o.h / 2;
     const step = item.kind === "map_image" ? (store.freeMove ? 0.01 : 0.25) : 1;
     const snap = (v) => Math.max(step, Math.round(v / step) * step);
     const aspect = o.w / o.h;
-    let w = snap(Math.abs(wx - ax));
-    let h = snap(Math.abs(wy - ay));
+    let w = snap(Math.abs(lx - ax));
+    let h = snap(Math.abs(ly - ay));
 
     if (item.kind === "token") {
-      const size = Math.min(4, Math.max(1, Math.round(Math.max(Math.abs(wx - ax), Math.abs(wy - ay)))));
-      w = h = size;
+      w = h = Math.min(4, Math.max(1, Math.round(Math.max(Math.abs(lx - ax), Math.abs(ly - ay)))));
     } else if (item.kind === "map_image" && !shift) {
-      if (Math.abs(wx - ax) / o.w >= Math.abs(wy - ay) / o.h) h = w / aspect;
+      if (Math.abs(lx - ax) / o.w >= Math.abs(ly - ay) / o.h) h = w / aspect;
       else w = h * aspect;
-    }
-    let x = left ? ax - w : ax;
-    let y = top ? ay - h : ay;
-    if (item.kind !== "map_image") {
-      // Fora do mapa não pode: encolhe até caber (tokens mantêm o formato quadrado)
-      if (x < 0) { w += x; x = 0; }
-      if (y < 0) { h += y; y = 0; }
-      if (x + w > cols) w = cols - x;
-      if (y + h > rows) h = rows - y;
-      if (item.kind === "token") {
-        w = h = Math.max(1, Math.min(w, h));
-        x = left ? ax - w : ax;
-        y = top ? ay - h : ay;
-      }
-    } else {
-      if (x < 0) { w += x; if (!shift) h = w / aspect; x = 0; }
-      if (y < 0) { h += y; if (!shift) w = h * aspect; y = 0; }
     }
     w = Math.max(w, 0.25);
     h = Math.max(h, 0.25);
-    const swap = item.rotation === 90 || item.rotation === 270;
-    const sw = swap ? h : w; // largura/altura guardadas no item
-    const sh = swap ? w : h;
+    const ncx = left ? ax - w / 2 : ax + w / 2; // novo centro, ainda no referencial do item
+    const ncy = top ? ay - h / 2 : ay + h / 2;
+    const cx = o.cx + ncx * cos - ncy * sin;
+    const cy = o.cy + ncx * sin + ncy * cos;
     const r2 = (v) => Math.round(v * 100) / 100;
-    return { x: r2(x + (w - sw) / 2), y: r2(y + (h - sh) / 2), w: r2(sw), h: r2(sh) };
+    const rect = { x: r2(cx - w / 2), y: r2(cy - h / 2), w: r2(w), h: r2(h) };
+    if (item.kind !== "map_image") {
+      // Fora do mapa não pode: mantém o último tamanho válido
+      const box = visualRect({ ...rect, rotation: o.rot });
+      const eps = 0.005;
+      if (box.x < -eps || box.y < -eps || box.x + box.w > cols + eps || box.y + box.h > rows + eps) {
+        return gesture.last;
+      }
+    }
+    gesture.last = rect;
+    return rect;
   }
 
   function cancelDrag() {
     if (gesture?.type === "resize" || gesture?.type === "rotate") {
       store.resize = null;
       store.changed("view");
+    }
+    if (gesture?.type === "drag") {
+      const item = store.items.get(gesture.id);
+      if (item) actions.commitMove(item, gesture.ox, gesture.oy); // Esc: volta ao início
     }
     if (gesture?.type === "drag" || gesture?.type === "press") {
       store.drag = null;
@@ -113,7 +117,13 @@ export function attachInput(canvas, store, renderer, actions) {
     const corner = renderer.handleAt(p.x, p.y);
     if (corner) {
       const it = store.selected();
-      gesture = { type: "resize", corner, id: it.id, orig: visualRect(it) };
+      gesture = {
+        type: "resize",
+        corner,
+        id: it.id,
+        orig: { cx: it.x + it.w / 2, cy: it.y + it.h / 2, w: it.w, h: it.h, rot: it.rotation },
+        last: { x: it.x, y: it.y, w: it.w, h: it.h },
+      };
       return;
     }
     if (renderer.rotateAt(p.x, p.y)) {
@@ -163,7 +173,8 @@ export function attachInput(canvas, store, renderer, actions) {
       if (!gesture.moved) return;
       const [wx, wy] = renderer.toWorld(p.x, p.y);
       const delta = ((Math.atan2(wy - gesture.cy, wx - gesture.cx) - gesture.a0) * 180) / Math.PI;
-      const rotation = (((gesture.from + Math.round(delta / 90) * 90) % 360) + 360) % 360; // passos de 90°
+      const raw = gesture.from + delta; // giro livre; Shift encaixa em passos de 15°
+      const rotation = (((e.shiftKey ? Math.round(raw / 15) * 15 : Math.round(raw)) % 360) + 360) % 360;
       store.resize = { id: item.id, rect: { rotation } };
       store.changed("view");
       return;
@@ -214,6 +225,7 @@ export function attachInput(canvas, store, renderer, actions) {
       const [tx, ty] = snapped(item, x, y);
       store.drag = { id: item.id, x, y, tx, ty };
       store.changed("view");
+      actions.streamMove(item, tx, ty); // os outros veem o caminho inteiro, não só o destino
     }
   });
 
@@ -246,11 +258,13 @@ export function attachInput(canvas, store, renderer, actions) {
     if (gesture?.type === "drag") {
       const item = store.items.get(gesture.id);
       const target = store.drag;
+      const origin = { x: gesture.ox, y: gesture.oy };
       store.drag = null;
       canvas.classList.remove("dragging");
       gesture = null;
       store.changed("view");
       if (item && target && e.type === "pointerup") actions.commitMove(item, target.tx, target.ty);
+      else if (item) actions.commitMove(item, origin.x, origin.y); // cancelado: volta ao início
       return;
     }
     if (pointers.size === 0) {

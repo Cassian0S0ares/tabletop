@@ -17,12 +17,6 @@ function initials(name) {
   return (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase();
 }
 
-// Metade do tamanho visível (troca largura e altura em rotações de 90°/270°).
-function halfExtents(item) {
-  const swap = item.rotation === 90 || item.rotation === 270;
-  return swap ? [item.h / 2, item.w / 2] : [item.w / 2, item.h / 2];
-}
-
 export function createRenderer(canvas, store) {
   const ctx = canvas.getContext("2d");
   const images = new Map();
@@ -102,10 +96,13 @@ export function createRenderer(canvas, store) {
     const list = store.sortedItems().reverse(); // de cima para baixo
     for (const item of list) {
       if (item.kind === "map_image" && !includeBackground && !store.editBackground) continue;
-      const [hw, hh] = halfExtents(item);
-      const cx = item.x + item.w / 2;
-      const cy = item.y + item.h / 2;
-      if (Math.abs(wx - cx) <= hw && Math.abs(wy - cy) <= hh) return item;
+      // Leva o ponto para o referencial do item (desfaz a rotação) e testa o retângulo
+      const rad = (item.rotation * Math.PI) / 180;
+      const dx = wx - (item.x + item.w / 2);
+      const dy = wy - (item.y + item.h / 2);
+      const lx = dx * Math.cos(rad) + dy * Math.sin(rad);
+      const ly = -dx * Math.sin(rad) + dy * Math.cos(rad);
+      if (Math.abs(lx) <= item.w / 2 && Math.abs(ly) <= item.h / 2) return item;
     }
     return null;
   }
@@ -127,9 +124,19 @@ export function createRenderer(canvas, store) {
     return item.kind !== "map_image" || store.editBackground;
   }
 
+  /** Cantos do item no mundo, já girados (nw/ne/sw/se são relativos ao item, não à tela). */
   function corners(item) {
-    const v = visualRect(item);
-    return { nw: [v.x, v.y], ne: [v.x + v.w, v.y], sw: [v.x, v.y + v.h], se: [v.x + v.w, v.y + v.h] };
+    const cx = item.x + item.w / 2;
+    const cy = item.y + item.h / 2;
+    const rad = (item.rotation * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const at = (sx, sy) => {
+      const lx = (sx * item.w) / 2;
+      const ly = (sy * item.h) / 2;
+      return [cx + lx * cos - ly * sin, cy + lx * sin + ly * cos];
+    };
+    return { nw: at(-1, -1), ne: at(1, -1), sw: at(-1, 1), se: at(1, 1) };
   }
 
   const OUTWARD = { nw: [-1, -1], ne: [1, -1], sw: [-1, 1], se: [1, 1] };
@@ -139,11 +146,17 @@ export function createRenderer(canvas, store) {
   function rotateAt(px, py) {
     const sel = store.selected();
     if (!canResize(sel)) return null;
+    const item = eff(sel);
+    const rad = (item.rotation * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
     const v = view();
-    for (const [name, [cx, cy]] of Object.entries(corners(eff(sel)))) {
+    for (const [name, [cx, cy]] of Object.entries(corners(item))) {
+      const ddx = px - (v.ox + cx * v.scale);
+      const ddy = py - (v.oy + cy * v.scale);
       const [ox, oy] = OUTWARD[name];
-      const dx = (px - (v.ox + cx * v.scale)) * ox;
-      const dy = (py - (v.oy + cy * v.scale)) * oy;
+      const dx = (ddx * cos + ddy * sin) * ox; // no referencial do item
+      const dy = (-ddx * sin + ddy * cos) * oy;
       if (dx >= 0 && dy >= 0 && dx <= ROTATE_REACH && dy <= ROTATE_REACH) return name;
     }
     return null;
@@ -154,13 +167,14 @@ export function createRenderer(canvas, store) {
     if (!names.length) return;
     const v = view();
     const all = corners(item);
+    const rad = (item.rotation * Math.PI) / 180;
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const name of names) {
       const [cx, cy] = all[name];
       const [ox, oy] = OUTWARD[name];
-      const sx = v.ox + cx * v.scale + ox * 22;
-      const sy = v.oy + cy * v.scale + oy * 22;
+      const sx = v.ox + cx * v.scale + (ox * 22 * Math.cos(rad) - oy * 22 * Math.sin(rad));
+      const sy = v.oy + cy * v.scale + (ox * 22 * Math.sin(rad) + oy * 22 * Math.cos(rad));
       ctx.beginPath();
       ctx.arc(sx, sy, 13, 0, Math.PI * 2);
       ctx.fillStyle = "#7c5cff";
@@ -221,9 +235,13 @@ export function createRenderer(canvas, store) {
   function drawObject(item, x, y) {
     const img = image(item.asset_url);
     if (img) return drawImageItem(item, img, x, y);
+    ctx.save();
+    ctx.translate(x + item.w / 2, y + item.h / 2);
+    ctx.rotate((item.rotation * Math.PI) / 180);
     ctx.fillStyle = colorFor(item);
     ctx.globalAlpha *= 0.9;
-    ctx.fillRect(x + 0.05, y + 0.05, item.w - 0.1, item.h - 0.1);
+    ctx.fillRect(-item.w / 2 + 0.05, -item.h / 2 + 0.05, item.w - 0.1, item.h - 0.1);
+    ctx.restore();
     ctx.globalAlpha = 1;
     label(initials(item.name), x + item.w / 2, y + item.h / 2, Math.min(item.w, item.h) * 0.4);
   }
@@ -333,12 +351,14 @@ export function createRenderer(canvas, store) {
     const sel = selRaw && eff(selRaw);
     if (sel && (sel.kind !== "token" || canResize(sel))) {
       const [x, y] = position(sel);
-      const [hw, hh] = halfExtents(sel);
+      ctx.save();
+      ctx.translate(x + sel.w / 2, y + sel.h / 2);
+      ctx.rotate((sel.rotation * Math.PI) / 180);
       ctx.setLineDash([0.2, 0.15]);
       ctx.lineWidth = 0.06;
       ctx.strokeStyle = "#fff";
-      ctx.strokeRect(x + sel.w / 2 - hw, y + sel.h / 2 - hh, hw * 2, hh * 2);
-      ctx.setLineDash([]);
+      ctx.strokeRect(-sel.w / 2, -sel.h / 2, sel.w, sel.h);
+      ctx.restore();
     }
     if (sel && canResize(sel)) {
       drawHandles(sel);

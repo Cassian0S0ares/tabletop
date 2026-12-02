@@ -5,11 +5,13 @@ export const SCALE_MIN = 8; // pixels por quadrado
 export const SCALE_MAX = 140;
 export const KIND_ORDER = { map_image: 0, object: 1, token: 2 };
 
-/** Caixa que o item ocupa na tela: em 90°/270° largura e altura se trocam em torno do centro. */
+/** Caixa envolvente que o item ocupa: ele gira em torno do centro, então cresce com o ângulo. */
 export function visualRect(item) {
-  const swap = item.rotation === 90 || item.rotation === 270;
-  const w = swap ? item.h : item.w;
-  const h = swap ? item.w : item.h;
+  const rad = ((item.rotation || 0) * Math.PI) / 180;
+  const c = Math.abs(Math.cos(rad));
+  const s = Math.abs(Math.sin(rad));
+  const w = item.w * c + item.h * s;
+  const h = item.w * s + item.h * c;
   return { x: item.x + (item.w - w) / 2, y: item.y + (item.h - h) / 2, w, h };
 }
 

@@ -6,6 +6,7 @@ import { ApiError, createApi } from "./api.js";
 import { h, toast } from "./dom.js";
 import { attachInput } from "./input.js";
 import { createPanel } from "./panel.js";
+import { createToolbar } from "./toolbar.js";
 import { createRenderer } from "./render.js";
 import { createStore } from "./state.js";
 
@@ -34,6 +35,97 @@ async function attempt(fn) {
   }
 }
 
+// --- Arrasto ao vivo ---------------------------------------------------------------------------
+const LIVE_INTERVAL = 60; // ms
+let liveTimer = null;
+let livePending = null;
+let lastSent = 0;
+let liveChain = Promise.resolve(); // envios em fila: cada um usa a versão devolvida pelo anterior
+
+function flushLive() {
+  liveTimer = null;
+  if (!livePending) return;
+  const move = livePending;
+  livePending = null;
+  lastSent = Date.now();
+  liveChain = liveChain.then(() => sendLive(move));
+}
+
+async function sendLive({ id, x, y }) {
+  const item = store.items.get(id);
+  if (!item || (Number(item.x) === x && Number(item.y) === y)) return;
+  try {
+    const result = await api.moveItem(id, x, y, item.version);
+    store.items.set(id, result.item);
+    store.seq = result.seq;
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "stale_version" && error.detail.current) {
+      store.items.set(id, error.detail.current); // outra pessoa mexeu junto: segue o estado do servidor
+    } else if (error instanceof ApiError && error.status !== 0) {
+      toast(describe(error), true);
+      await reloadState();
+    }
+  }
+}
+
+async function settleLive() {
+  if (liveTimer) {
+    clearTimeout(liveTimer);
+    flushLive();
+  }
+  await liveChain;
+}
+
+// --- Tempo real (WebSocket) -------------------------------------------------------------------
+function applyRemoteItem(item, map) {
+  if (store.drag?.id === item.id || store.resize?.id === item.id) return; // eu mesmo estou mexendo
+  if (map && store.map && map.id !== store.map.id) return void reloadState();
+  const current = store.items.get(item.id);
+  if (current && item.version < current.version) return; // evento atrasado
+  if (map && store.map && (map.cols !== store.map.cols || map.rows !== store.map.rows)) syncMap(map);
+  const strip = ({ x, y, version, ...rest }) => JSON.stringify(rest);
+  const structural = !current || strip(current) !== strip(item);
+  store.items.set(item.id, item);
+  store.changed(structural ? "data" : "view"); // só mudou a posição: não refaz o painel
+}
+
+function connectLive() {
+  const match = location.pathname.match(/mesas\/([0-9a-f-]{36})/);
+  if (!match || !("WebSocket" in window)) return;
+  const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/mesas/${match[1]}/`;
+  let socket;
+  let attempts = 0;
+  let wasConnected = false;
+  let lost = false;
+
+  const open = () => {
+    socket = new WebSocket(url);
+    socket.onopen = () => {
+      attempts = 0;
+      if (wasConnected) reloadState(); // pode ter perdido eventos enquanto estava fora
+      if (lost) toast("Conexão restabelecida.");
+      lost = false;
+      wasConnected = true;
+    };
+    socket.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      if (msg.type === "item") applyRemoteItem(msg.item, msg.map);
+      else if (msg.type === "removed" && store.items.has(msg.id)) {
+        store.removeItem(msg.id);
+        store.changed("data");
+      } else if (msg.type === "reload") reloadState();
+    };
+    socket.onclose = (event) => {
+      if (event.code === 4401 || event.code === 4404) return; // sem acesso: não insiste
+      if (!lost && wasConnected) toast("Conexão perdida. Reconectando…", true);
+      lost = true;
+      setTimeout(open, Math.min(1000 * 2 ** attempts++, 10000));
+    };
+  };
+  open();
+  setInterval(() => socket?.readyState === 1 && socket.send(JSON.stringify({ type: "ping" })), 25000);
+}
+
 function syncMap(map) {
   store.map = map;
   store.maps = store.maps.map((m) => (m.id === map.id ? map : m));
@@ -58,8 +150,17 @@ const actions = {
     store.changed("data");
   },
 
+  /** Envia a posição durante o arrasto (no máximo a cada ~60 ms) para os outros verem o caminho. */
+  streamMove(item, x, y) {
+    livePending = { id: item.id, x, y };
+    if (liveTimer) return;
+    liveTimer = setTimeout(flushLive, Math.max(0, LIVE_INTERVAL - (Date.now() - lastSent)));
+  },
+
   async commitMove(item, x, y) {
-    if (Number(item.x) === x && Number(item.y) === y) return;
+    await settleLive(); // termina os envios do arrasto antes do envio final
+    item = store.items.get(item.id) || item;
+    if (Number(item.x) === x && Number(item.y) === y) return store.changed("view");
     const previous = { x: item.x, y: item.y };
     store.pending.add(item.id);
     item.x = x; // otimista; o servidor confirma ou corrige abaixo
@@ -290,6 +391,7 @@ const actions = {
 // --- Ligações ---------------------------------------------------------------------------------
 attachInput(canvas, store, renderer, actions);
 createPanel(panelEl, store, actions);
+createToolbar(panelEl.parentElement, canvas, store, actions);
 
 const rect = () => canvas.getBoundingClientRect();
 const on = (id, fn) => document.getElementById(id).addEventListener("click", fn);
@@ -327,48 +429,14 @@ canvas.addEventListener("drop", (e) => {
   const [wx, wy] = renderer.toWorld(e.clientX - r.left, e.clientY - r.top);
   actions.dropFile(file, wx, wy);
 });
-// Botão direito (ou toque longo no celular) sobre um item: menu do mestre
-let menuEl = null;
-function closeMenu() {
-  menuEl?.remove();
-  menuEl = null;
-}
+// Botão direito (ou toque longo no celular): seleciona o item, e a barra de ações aparece sobre ele
 canvas.addEventListener("contextmenu", (e) => {
   e.preventDefault();
-  closeMenu();
   const r = canvas.getBoundingClientRect();
   const [wx, wy] = renderer.toWorld(e.clientX - r.left, e.clientY - r.top);
   const item = renderer.hitTest(wx, wy, true);
-  if (!item || !item.can_adjust) return;
-  actions.select(item.id);
-  const { index, last } = actions.layerInfo(item);
-  const blocked = item.locked && !store.isDm; // travado: só dá para destravar
-  const entry = (label, fn, disabled = false) =>
-    h("button", { class: "ctx-item", type: "button", role: "menuitem", disabled, onclick: () => { closeMenu(); fn(); } }, label);
-  menuEl = h(
-    "div",
-    { class: "ctx-menu", role: "menu" },
-    h("div", { class: "ctx-title" }, item.name),
-    entry(item.locked ? "🔓 Destravar" : "🔒 Travar", () => actions.toggleLock(item)),
-    entry("⬆ Subir camada", () => actions.moveLayer(item, 1), blocked || index >= last),
-    entry("⬇ Descer camada", () => actions.moveLayer(item, -1), blocked || index <= 0),
-    entry("↻ Girar 90°", () => actions.commitRotate(item, (item.rotation + 90) % 360), blocked),
-    item.kind === "map_image" &&
-      entry(store.editBackground ? "✋ Parar de editar o fundo" : "✋ Editar o fundo (mover e redimensionar)", () => {
-        store.editBackground = !store.editBackground;
-        store.changed("data");
-      }),
-  );
-  document.body.append(menuEl);
-  const { width, height } = menuEl.getBoundingClientRect();
-  menuEl.style.left = `${Math.min(e.clientX, window.innerWidth - width - 8)}px`;
-  menuEl.style.top = `${Math.min(e.clientY, window.innerHeight - height - 8)}px`;
+  if (item?.can_adjust) actions.select(item.id);
 });
-document.addEventListener("pointerdown", (e) => {
-  if (menuEl && !menuEl.contains(e.target)) closeMenu();
-});
-window.addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
-window.addEventListener("blur", closeMenu);
 
 const mapFile = document.getElementById("map-file");
 if (store.isDm) document.getElementById("btn-add-map").hidden = false;
@@ -386,3 +454,4 @@ if (window.matchMedia("(min-width: 768px)").matches) {
 }
 renderer.resize();
 renderer.fit();
+connectLive();
