@@ -1,25 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="490" viewBox="0 0 1120 490" role="img" aria-labelledby="title desc">
-<title id="title">Um campo de batalha compartilhado</title><desc id="desc">Ilustração conceitual de um mapa quadriculado de masmorra com heróis, monstros e uma área de magia planejada; ao lado, os papéis de mestre e jogador.</desc>
-<defs><pattern id="grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M34 0H0V34" stroke="#b0b3a0" stroke-opacity=".18" fill="none"/></pattern><pattern id="stone" width="68" height="34" patternUnits="userSpaceOnUse"><rect width="68" height="34" fill="#2a3738"/><path d="M0 0H68M0 17H68M17 0v17M51 17v17" stroke="#83918a" opacity=".08" fill="none"/></pattern></defs>
-<rect width="1120" height="490" rx="15" fill="#132025"/><rect x="12" y="12" width="1096" height="466" rx="10" fill="none" stroke="#806847"/>
-<text x="36" y="49" font-family="Georgia,serif" font-size="25" fill="#e9c88f">O CAMPO DE BATALHA</text><text x="1084" y="46" text-anchor="end" font-family="sans-serif" font-size="11" letter-spacing="2" fill="#9ea9a1">ILUSTRAÇÃO CONCEITUAL</text>
-<g transform="translate(36 74)">
-<rect width="680" height="340" rx="7" fill="#202b2e" stroke="#6e6250"/>
-<path d="M34 34H306V102H476V34H646V306H374V238H238V306H34Z" fill="url(#stone)" stroke="#7f8b81" stroke-width="7" stroke-linejoin="round"/>
-<path d="M170 34v68H34M306 102v68H204M374 238v-68H476M544 34v102h102" fill="none" stroke="#718079" stroke-width="7"/>
-<rect width="680" height="340" fill="url(#grid)"/>
-<g fill="#916841" stroke="#d5a96e" stroke-width="1.2"><rect x="82" y="48" width="40" height="23" rx="3"/><path d="M102 48v23"/><rect x="578" y="257" width="36" height="25" rx="3"/></g>
-<g fill="#48605b" stroke="#9cae9b" stroke-width="2"><circle cx="60" cy="120" r="10"/><circle cx="620" cy="190" r="10"/><circle cx="400" cy="280" r="10"/></g>
-<circle cx="442" cy="153" r="94" fill="#cb7942" fill-opacity=".16" stroke="#edb56c" stroke-width="2" stroke-dasharray="7 6"/><path d="M432 153h20m-10-10v20" stroke="#edb56c" stroke-width="1.5"/>
-<g><circle cx="153" cy="153" r="14" fill="#2e746f" stroke="#a8d7c2" stroke-width="2"/><text x="153" y="157" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#e9fff3">A</text></g><g><circle cx="119" cy="221" r="14" fill="#2e746f" stroke="#a8d7c2" stroke-width="2"/><text x="119" y="225" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#e9fff3">B</text></g><g><circle cx="221" cy="255" r="14" fill="#2e746f" stroke="#a8d7c2" stroke-width="2"/><text x="221" y="259" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#e9fff3">C</text></g><g><circle cx="289" cy="221" r="14" fill="#2e746f" stroke="#a8d7c2" stroke-width="2"/><text x="289" y="225" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#e9fff3">D</text></g>
-<g><circle cx="425" cy="119" r="21" fill="none" stroke="#efb76c" stroke-width="2"/><circle cx="425" cy="119" r="14" fill="#843f45" stroke="#e3a49c" stroke-width="2"/><path d="M420 114l10 10m0-10l-10 10" stroke="#f7d1c6" stroke-width="2"/></g><g><circle cx="493" cy="187" r="21" fill="none" stroke="#efb76c" stroke-width="2"/><circle cx="493" cy="187" r="14" fill="#843f45" stroke="#e3a49c" stroke-width="2"/><path d="M488 182l10 10m0-10l-10 10" stroke="#f7d1c6" stroke-width="2"/></g><g><circle cx="595" cy="221" r="14" fill="#843f45" stroke="#e3a49c" stroke-width="2"/><path d="M590 216l10 10m0-10l-10 10" stroke="#f7d1c6" stroke-width="2"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="425" viewBox="0 0 1120 425" role="img" aria-labelledby="title desc"><title id="title">Um mapa para a sua campanha</title><desc id="desc">Esboço de masmorra em papel quadriculado com tokens e exemplo de área de efeito.</desc>
+<defs><pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" stroke="#a99d85" stroke-width=".65" opacity=".42" fill="none"/></pattern><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><path d="M0 0V8" stroke="#73624c" stroke-width=".7" opacity=".28"/></pattern></defs>
+<rect width="1120" height="425" rx="5" fill="#eee9dd"/>
+<g transform="translate(32 31)">
+<rect width="672" height="336" fill="#f7f2e6" stroke="#b9ab92"/><rect width="672" height="336" fill="url(#grid)"/>
+<path d="M29 29 253 28 252 84 365 85 364 29 589 28 588 252 504 253 504 307 280 308 279 224 168 224 169 307 28 307Z" fill="none" stroke="#b4a388" stroke-width="16" stroke-linejoin="round"/>
+<path d="M29 29 253 28 252 84 365 85 364 29 589 28 588 252 504 253 504 307 280 308 279 224 168 224 169 307 28 307Z" fill="none" stroke="url(#hatch)" stroke-width="14" stroke-linejoin="round"/>
+<g stroke="#5a5143" stroke-width="2.5" fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M28 28 252 28 252 84 364 84 364 28 588 28 588 252 504 252 504 308 280 308 280 224 168 224 168 308 28 308Z"/>
+<path d="M140 28v56h112M28 168h56m28 0h56V84M364 84v56h84m28 0h112M280 224v-56h28m28 0h28v56h84m28 0h28v84"/>
+<path d="M84 168v-28a28 28 0 0 1 28 28M448 140v-28a28 28 0 0 1 28 28M308 168v28a28 28 0 0 0 28-28" stroke-width="1.1"/>
+<path d="M55 43h52v28H55zM55 57h52M398 42h56v28h-56zM426 42v28"/>
+<path d="m55 251 14-14 14 14-14 14zM573 78l-14-14-14 14 14 14z" stroke-width="1.1"/>
+<path d="M182 96l7-5m4 8 7-5m-18 13 6-5M520 278l8-6m0 13 8-6" stroke="#a69880" stroke-width="1.1"/>
 </g>
-<g font-family="sans-serif" font-size="12" fill="#bcc8c0"><circle cx="46" cy="446" r="5" fill="#5a9c8e"/><text x="58" y="450">Personagens</text><circle cx="173" cy="446" r="5" fill="#b75e60"/><text x="185" y="450">Inimigos</text><circle cx="278" cy="446" r="5" fill="#eab36c"/><text x="290" y="450">Área de efeito (planejada)</text><text x="716" y="450" text-anchor="end">1 quadrado = 1,5 m / 5 pés</text></g>
-<g transform="translate(742 74)">
-<rect width="342" height="160" rx="7" fill="#1e3032" stroke="#55746b"/>
-<path d="M19 19h28v22l-14 9-14-9z" fill="none" stroke="#d3b278" stroke-width="2"/><path d="M25 28l8-5 8 5-8 10z" fill="#d3b278"/>
-<text x="61" y="34" font-family="Georgia,serif" font-size="22" fill="#f0d5a6">O mestre</text>
-<g font-family="sans-serif" font-size="15" fill="#d5ded4"><text x="22" y="71">+ Prepara mapas e cenários</text><text x="22" y="95">+ Controla NPCs e objetos</text><text x="22" y="119">+ Distribui permissões de tokens</text><text x="22" y="143">+ Gerencia convites e participantes</text></g>
-<rect y="180" width="342" height="160" rx="7" fill="#253039" stroke="#667c88"/>
-<path d="M20 205l13-11 13 11-13 17z" fill="none" stroke="#b2c9d0" stroke-width="2"/><text x="61" y="214" font-family="Georgia,serif" font-size="22" fill="#e2ebe4">Os jogadores</text>
-<g font-family="sans-serif" font-size="15" fill="#d5ded4"><text x="22" y="251">+ Entram por convite</text><text x="22" y="275">+ Movem seus próprios tokens</text><text x="22" y="299">+ Personalizam imagens</text><text x="22" y="323">+ Acompanham a mesa ao vivo</text></g></g></svg>
+<circle cx="448" cy="168" r="84" fill="#ad7253" fill-opacity=".14" stroke="#a26143" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M442 168h12m-6-6v12" stroke="#a26143" stroke-width="1.5"/>
+<g><circle cx="70" cy="126" r="12" fill="#728677" stroke="#40574b" stroke-width="1.3"/><text x="70" y="130" font-family="Georgia,serif" font-size="12" text-anchor="middle" fill="#fff">1</text></g><g><circle cx="126" cy="210" r="12" fill="#728677" stroke="#40574b" stroke-width="1.3"/><text x="126" y="214" font-family="Georgia,serif" font-size="12" text-anchor="middle" fill="#fff">2</text></g><g><circle cx="210" cy="182" r="12" fill="#728677" stroke="#40574b" stroke-width="1.3"/><text x="210" y="186" font-family="Georgia,serif" font-size="12" text-anchor="middle" fill="#fff">3</text></g><g><circle cx="238" cy="126" r="12" fill="#728677" stroke="#40574b" stroke-width="1.3"/><text x="238" y="130" font-family="Georgia,serif" font-size="12" text-anchor="middle" fill="#fff">4</text></g>
+<g><circle cx="420" cy="154" r="17" fill="none" stroke="#a26143" stroke-width="1.3"/><circle cx="420" cy="154" r="11" fill="#a47564" stroke="#704c3d" stroke-width="1.3"/><path d="M416 150l8 8m0-8-8 8" stroke="#fff5e4" stroke-width="1.5"/></g><g><circle cx="490" cy="210" r="17" fill="none" stroke="#a26143" stroke-width="1.3"/><circle cx="490" cy="210" r="11" fill="#a47564" stroke="#704c3d" stroke-width="1.3"/><path d="M486 206l8 8m0-8-8 8" stroke="#fff5e4" stroke-width="1.5"/></g><g><circle cx="546" cy="98" r="11" fill="#a47564" stroke="#704c3d" stroke-width="1.3"/><path d="M542 94l8 8m0-8-8 8" stroke="#fff5e4" stroke-width="1.5"/></g>
+<g transform="translate(632 280)" stroke="#786950" fill="none" stroke-width="1.3"><path d="M0-20 5-3 17 0 5 4 0 20-5 4-17 0-5-3Z"/><path d="M0-20V20M-17 0h34"/><text x="0" y="-24" fill="#786950" stroke="none" font-family="Georgia,serif" font-size="11" text-anchor="middle">N</text></g>
+<g font-family="Arial,sans-serif" font-size="11" fill="#63594b"><circle cx="5" cy="356" r="4" fill="#728677"/><text x="15" y="360">Jogadores</text><circle cx="105" cy="356" r="4" fill="#a47564"/><text x="115" y="360">Inimigos</text><circle cx="191" cy="356" r="5" fill="none" stroke="#a26143"/><text x="202" y="360">Área de magia</text><text x="672" y="360" text-anchor="end">1 quadrado = 1,5 m</text></g>
+</g>
+<path d="M730 31v336" stroke="#c6bba6"/>
+<g transform="translate(762 48)" font-family="Georgia,serif" fill="#3b362d">
+<text font-family="Arial,sans-serif" font-size="11" letter-spacing="2" fill="#806b50">NOTAS DE CAMPANHA</text>
+<text y="48" font-size="30">O mestre</text>
+<g font-family="Arial,sans-serif" font-size="15" fill="#625849"><text y="75">Prepara mapas, NPCs e objetos.</text><text y="99">Define quem controla cada token.</text><text y="123">Convida e gerencia jogadores.</text></g>
+<path d="M0 149h310" stroke="#c6bba6"/>
+<text y="191" font-size="30">Os jogadores</text>
+<g font-family="Arial,sans-serif" font-size="15" fill="#625849"><text y="218">Entram na mesa por convite.</text><text y="242">Movem os próprios personagens.</text><text y="266">Acompanham a sessão em tempo real.</text></g>
+<text y="324" font-size="13" font-style="italic" fill="#806b50">Esboço conceitual do tabuleiro.</text></g></svg>

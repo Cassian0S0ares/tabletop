@@ -1,25 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="340" viewBox="0 0 1120 340" role="img" aria-labelledby="title desc">
-<title id="title">Tabletop — Toda aventura começa em uma mesa</title><desc id="desc">Banner de fantasia medieval, com dado de vinte faces dourado, mapa, espadas e runas.</desc>
-<defs>
-<linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101b20"/><stop offset="1" stop-color="#221922"/></linearGradient>
-<linearGradient id="gold" x2="1" y2="1"><stop stop-color="#f5deb0"/><stop offset="1" stop-color="#a77a48"/></linearGradient>
-<radialGradient id="halo"><stop stop-color="#d6ad6a" stop-opacity=".2"/><stop offset="1" stop-color="#d6ad6a" stop-opacity="0"/></radialGradient>
-<pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#cba572" opacity=".07"/></pattern>
-</defs>
-<rect width="1120" height="340" rx="18" fill="url(#bg)"/><rect width="1120" height="340" rx="18" fill="url(#grid)"/>
-<rect x="13" y="13" width="1094" height="314" rx="12" fill="none" stroke="#8b694a" stroke-width="1.4"/><rect x="21" y="21" width="1078" height="298" rx="8" fill="none" stroke="#c9a36c" stroke-opacity=".25"/>
-<g fill="none" stroke="#dab579" stroke-width="2"><path d="M27 69V27H69M1051 27h42v42M27 271v42h42M1051 313h42v-42"/><path d="M37 49l12-12 12 12-12 12zM1059 49l12-12 12 12-12 12zM37 291l12-12 12 12-12 12zM1059 291l12-12 12 12-12 12z"/></g>
-<circle cx="220" cy="170" r="150" fill="url(#halo)"/><g stroke="#bd9868" fill="none" opacity=".45"><circle cx="220" cy="170" r="116"/><circle cx="220" cy="170" r="129" stroke-dasharray="2 9"/><path d="M220 35v17m0 236v17M85 170h17m236 0h17"/></g>
-<g transform="translate(220 170)">
-<g stroke="#a48b69" stroke-width="3" stroke-linejoin="round"><g transform="rotate(-45)"><path d="M-7 -116H7L7 57H-7Z" fill="#77908d"/><path d="M-7 -116L0 -132 7 -116" fill="#c9d0bc"/><path d="M-22 58H22M0 58v26" stroke="#ddb57b" stroke-width="7"/><circle cy="88" r="7" fill="#a57b49"/></g><g transform="rotate(45)"><path d="M-7 -116H7L7 57H-7Z" fill="#77908d"/><path d="M-7 -116L0 -132 7 -116" fill="#c9d0bc"/><path d="M-22 58H22M0 58v26" stroke="#ddb57b" stroke-width="7"/><circle cy="88" r="7" fill="#a57b49"/></g></g>
-<path d="M0 -90L78 -45 78 45 0 90-78 45-78 -45Z" fill="#283c3b" stroke="url(#gold)" stroke-width="3" stroke-linejoin="round"/>
-<path d="M0 -90L-53 -22H53ZM-78 -45L-53 -22-78 45M78 -45L53 -22 78 45M-53 -22L0 66 53 -22M-78 45L0 66 0 90M78 45L0 66" fill="none" stroke="#d1ab72" stroke-width="2" stroke-linejoin="round"/>
-<path d="M-53 -22H53L0 66Z" fill="#4b5d51" stroke="#e1bb82" stroke-width="2"/>
-<text x="0" y="19" text-anchor="middle" fill="#f4dfac" font-family="Georgia,serif" font-size="34" font-weight="bold">20</text>
-</g>
-<g transform="translate(397 67)"><text x="0" y="13" fill="#d1ab72" font-family="sans-serif" font-size="13" font-weight="bold" letter-spacing="5">VIRTUAL TABLETOP • D&amp;D 5e / 2024</text>
-<text x="-3" y="101" fill="url(#gold)" font-family="Georgia,'Times New Roman',serif" font-size="76" font-weight="bold" letter-spacing="3">TABLETOP</text>
-<path d="M0 124h535" stroke="#ab8654" stroke-width="1"/><path d="M535 124l9-4 9 4-9 4z" fill="#d1ab72"/>
-<text x="0" y="163" fill="#f3ead8" font-family="Georgia,serif" font-size="25">Toda aventura começa em uma mesa.</text>
-<text x="0" y="198" fill="#b0beb8" font-family="sans-serif" font-size="16">Crie mundos. Reúna seu grupo. Jogue em tempo real.</text>
-<g transform="translate(0 222)" font-family="sans-serif" font-size="11" font-weight="bold" letter-spacing="1.3"><rect width="112" height="27" rx="4" fill="#243b39" stroke="#658078"/><text x="56" y="18" fill="#e4e8d7" text-anchor="middle">1 MESTRE</text><rect x="122" width="145" height="27" rx="4" fill="#243b39" stroke="#658078"/><text x="194.5" y="18" fill="#e4e8d7" text-anchor="middle">ATÉ 6 JOGADORES</text><rect x="277" width="157" height="27" rx="4" fill="#243b39" stroke="#658078"/><text x="355.5" y="18" fill="#e4e8d7" text-anchor="middle">MULTIPLAYER WEB</text></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="244" viewBox="0 0 1120 244" role="img" aria-labelledby="title"><title id="title">Tabletop — RPG de mesa online</title>
+<rect width="1120" height="244" rx="5" fill="#eee9dd"/>
+<g fill="none" stroke="#8a7354" stroke-width="1" opacity=".3"><path d="M28 27H1092M28 217H1092"/></g>
+<g transform="translate(59 59)" font-family="Georgia,'Times New Roman',serif"><text y="0" font-family="Arial,sans-serif" font-size="12" letter-spacing="3.5" fill="#755a3e">VIRTUAL TABLETOP / D&amp;D 5e</text><text x="-3" y="77" font-size="81" letter-spacing="-3" fill="#292821">Tabletop</text><text y="121" font-size="19" fill="#625849" font-style="italic">RPG de mesa, em qualquer lugar.</text></g>
+<g transform="translate(891 123)" fill="none" stroke="#655343" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round">
+<path d="M-70 -73 1 -100 70 -68 84 7 48 75-23 94-81 42-92 -17Z" stroke="#9a8466" stroke-dasharray="2 5" opacity=".7"/>
+<path d="M0 -79 68 -38 67 39 0 79-68 39-67 -38Z" fill="#e6d8bf"/>
+<path d="M0 -79-43 -19 43 -19Z" fill="#f7f0df"/><path d="M-43 -19 0 58 43 -19Z" fill="#f0e5cf"/><path d="M-67 -38-43 -19-68 39 0 58-68 39M68 -38 43 -19 67 39 0 58M0 58 0 79"/>
+<path d="M-68 39-49 31m-43 32 11-5m148-1 16 7M-57-33l6 4m-3-8 7 5M49 29l11 5m-15-10 9 5" stroke="#8e775a" opacity=".65"/>
+<text x="0" y="15" fill="#504234" stroke="none" font-family="Georgia,serif" font-size="28" text-anchor="middle">20</text></g>
+<g stroke="#887252" fill="none" stroke-width="1.2"><path d="M1003 47v19m-9-9h18M763 180v12m-6-6h12"/></g>
+<text x="1061" y="199" font-family="Georgia,serif" text-anchor="end" fill="#806b50" font-size="13" font-style="italic">ed. 2024</text>
+</svg>

@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/assets/tabletop-banner.svg" alt="Tabletop — Toda aventura começa em uma mesa." width="100%">
+  <img src="docs/assets/tabletop-banner.svg" alt="Tabletop — Virtual tabletop para D&D 5e" width="100%">
 
   <p>
     <img alt="Python 3.12+" src="https://img.shields.io/badge/Python-3.12%2B-29463D?style=flat-square&amp;logo=python&amp;logoColor=F1D3A1">
@@ -9,35 +9,37 @@
     <img alt="D&D 2024" src="https://img.shields.io/badge/D%26D-5e%20%7C%202024-783D42?style=flat-square">
   </p>
 
-  <strong>Uma mesa virtual para jogar RPG com seus amigos, onde quer que estejam.</strong>
+  <strong>Uma mesa virtual para jogar RPG de mesa com seus amigos.</strong>
 
-  <p><a href="#-a-aventura">A aventura</a> · <a href="#-como-rodar">Como rodar</a> · <a href="#-diário-da-campanha">Roadmap</a> · <a href="#-por-trás-do-tabuleiro">Arquitetura</a> · <a href="docs/ESPECIFICACAO.md">Especificação</a></p>
+  <p><a href="#aventura">A aventura</a> · <a href="#como-rodar">Como rodar</a> · <a href="#diario-da-campanha">Roadmap</a> · <a href="#arquitetura">Arquitetura</a> · <a href="docs/ESPECIFICACAO.md">Especificação</a></p>
 </div>
 
 ---
 
-## 🗺️ A aventura
+<a name="aventura"></a>
+
+## <img src="docs/assets/icons/map.svg" width="18" height="18" alt=""> A aventura
 
 O **Tabletop** é uma aplicação web de RPG de mesa (*Virtual Tabletop*, ou VTT), criada para facilitar sessões de **Dungeons & Dragons 5e, edição de 2024**. A proposta é reunir mestre e jogadores em um tabuleiro compartilhado, sem precisar depender de outra ferramenta para organizar mapas, personagens e movimentação durante a partida.
 
 O mestre cria uma mesa, prepara os cenários e convida até **seis jogadores** por link ou código. Cada participante vê o mesmo mapa ativo, acompanha os movimentos em tempo real e interage com os tokens que tem permissão para controlar.
 
-<img src="docs/assets/battlefield.svg" alt="Ilustração conceitual de um tabuleiro de RPG com personagens, inimigos e área de magia planejada, acompanhado dos papéis de mestre e jogador." width="100%">
+<img src="docs/assets/battlefield.svg" alt="Ilustração conceitual de um tabuleiro de RPG com personagens, inimigos e área de magia, acompanhado dos papéis de mestre e jogador." width="100%">
 
 > A imagem acima representa a proposta visual do projeto, não uma captura da interface atual.
 
-### ⚔️ O que já está na mesa
+### <img src="docs/assets/icons/swords.svg" width="18" height="18" alt=""> O que já está na mesa
 
 | Recurso | O que permite fazer |
 | :--- | :--- |
-| 🏰 **Mesas e convites** | Criar mesas, convidar jogadores por link ou código e gerenciar participantes. |
-| 🛡️ **Mestre e jogadores** | Definir permissões de controle, bloquear itens e gerenciar personagens, NPCs e objetos. |
-| 🗺️ **Mapas interativos** | Criar cenários em grade quadrada, navegar com zoom e deslocamento e alternar o mapa ativo. |
-| 🖼️ **Biblioteca de imagens** | Enviar imagens e reutilizá-las em mapas, objetos e tokens; jogadores podem personalizar os tokens sob seu controle. |
-| 🔮 **Multiplayer** | Sincronizar ações e arrastos por WebSocket, acompanhar presença e recuperar a conexão automaticamente. |
-| 🔑 **Contas** | Cadastro, login por e-mail, verificação de conta e recuperação de senha. |
+| <img src="docs/assets/icons/castle.svg" width="18" height="18" alt=""> **Mesas e convites** | Criar mesas, convidar jogadores por link ou código e gerenciar participantes. |
+| <img src="docs/assets/icons/shield.svg" width="18" height="18" alt=""> **Mestre e jogadores** | Definir permissões de controle, bloquear itens e gerenciar personagens, NPCs e objetos. |
+| <img src="docs/assets/icons/map.svg" width="18" height="18" alt=""> **Mapas interativos** | Criar cenários em grade quadrada, navegar com zoom e deslocamento e alternar o mapa ativo. |
+| <img src="docs/assets/icons/image.svg" width="18" height="18" alt=""> **Biblioteca de imagens** | Enviar imagens e reutilizá-las em mapas, objetos e tokens; jogadores podem personalizar os tokens sob seu controle. |
+| <img src="docs/assets/icons/network.svg" width="18" height="18" alt=""> **Multiplayer** | Sincronizar ações e arrastos por WebSocket, acompanhar presença e recuperar a conexão automaticamente. |
+| <img src="docs/assets/icons/key.svg" width="18" height="18" alt=""> **Contas** | Cadastro, login por e-mail, verificação de conta e recuperação de senha. |
 
-### ✨ Magia no campo de batalha
+### <img src="docs/assets/icons/wand.svg" width="18" height="18" alt=""> Magia no campo de batalha
 
 O diferencial é a ferramenta de **áreas de efeito** (botão **◎ Área**): escolha a forma ou um atalho de magia, o tamanho em quadrados ou metros, toque no mapa para a origem e arraste para apontar (passos de 45°; Shift = ângulo livre). Confirme com uma duração (30 s, 2 min, 10 min ou até remover) e o painel lista os tokens atingidos.
 
@@ -51,7 +53,9 @@ O diferencial é a ferramenta de **áreas de efeito** (botão **◎ Área**): es
 
 A grade usa **1 quadrado = 1,5 m (5 pés)**. Um token é atingido quando o centro de algum dos seus quadrados está dentro da forma; o cálculo é feito no servidor (`apps/board/geometry.py`) e o cliente só desenha. Jogadores lançam a partir de um token que controlam (até 2 áreas por pessoa, 20 por mapa) e não veem tokens ocultos na lista de atingidos. A emanação da edição 2024 é uma extensão desejável, ainda não confirmada.
 
-## 🎲 Como rodar
+<a name="como-rodar"></a>
+
+## <img src="docs/assets/icons/dice.svg" width="18" height="18" alt=""> Como rodar
 
 ### Requisitos
 
@@ -71,7 +75,7 @@ cd tabletop
 ### 2. Inicie o servidor
 
 <table>
-<tr><th align="left">🪟 Windows</th><th align="left">🐧 Linux / macOS / Git Bash</th></tr>
+<tr><th align="left"><img src="docs/assets/icons/windows.svg" width="18" height="18" alt=""> Windows</th><th align="left"><img src="docs/assets/icons/terminal.svg" width="18" height="18" alt=""> Linux / macOS / Git Bash</th></tr>
 <tr><td>
 
 ~~~powershell
@@ -110,7 +114,7 @@ Na primeira execução, o script cria o ambiente virtual <code>.venv</code>, ins
 > Os scripts iniciam um servidor de desenvolvimento. Para acesso externo ou produção, configure hospedagem, HTTPS, hosts permitidos, banco e Redis conforme o ambiente.
 
 <details>
-<summary><strong>⚙️ Instalação manual (Windows e Linux)</strong></summary>
+<summary><strong><img src="docs/assets/icons/settings.svg" width="18" height="18" alt=""> Instalação manual (Windows e Linux)</strong></summary>
 
 **Windows — PowerShell**
 
@@ -146,24 +150,28 @@ Se o <code>.env</code> já existir, não o sobrescreva.
 
 </details>
 
-## 📜 Diário da campanha
+<a name="diario-da-campanha"></a>
 
-<img src="docs/assets/campaign-roadmap.svg" alt="Roadmap: fundação, mesas, tabuleiro e tempo real concluídos; magias e entrega pendentes." width="100%">
+## <img src="docs/assets/icons/book.svg" width="18" height="18" alt=""> Diário da campanha
+
+<img src="docs/assets/campaign-roadmap.svg" alt="Roadmap: fundação, mesas, tabuleiro e tempo real concluídos; magias concluídas; entrega pendente." width="100%">
 
 | Fase | Missão | Estado |
 | :---: | :--- | :--- |
-| 0 | Fundação, banco, CI e rota de saúde | ✅ Concluída |
-| 1 | Contas, mesas e convites | ✅ Concluída |
-| 2 | Mapas, itens e painel do mestre | ✅ Concluída |
-| 3 | Tempo real e movimentação | ✅ Concluída |
-| 4 | Áreas de efeito | ✅ Concluída |
-| 5 | Acabamento, robustez e entrega | ⏳ Pendente |
+| 0 | Fundação, banco, CI e rota de saúde | <img src="docs/assets/icons/check.svg" width="18" height="18" alt=""> Concluída |
+| 1 | Contas, mesas e convites | <img src="docs/assets/icons/check.svg" width="18" height="18" alt=""> Concluída |
+| 2 | Mapas, itens e painel do mestre | <img src="docs/assets/icons/check.svg" width="18" height="18" alt=""> Concluída |
+| 3 | Tempo real e movimentação | <img src="docs/assets/icons/check.svg" width="18" height="18" alt=""> Concluída |
+| 4 | Áreas de efeito | <img src="docs/assets/icons/check.svg" width="18" height="18" alt=""> Concluída |
+| 5 | Acabamento, robustez e entrega | <img src="docs/assets/icons/clock.svg" width="18" height="18" alt=""> Pendente |
 
 A fase 3 registra C7 como coberto pelos testes de mesas; C8 é coberto nos testes de áreas. O roadmap representa fases, não uma estimativa percentual do trabalho.
 
 **Além do MVP:** rolagem de dados, chat, iniciativa, névoa de guerra e importação de fichas. Consulte a [especificação completa](docs/ESPECIFICACAO.md) para os requisitos e critérios de aceite.
 
-## 🧙 Por trás do tabuleiro
+<a name="arquitetura"></a>
+
+## <img src="docs/assets/icons/code.svg" width="18" height="18" alt=""> Por trás do tabuleiro
 
 | Tecnologia | Responsabilidade |
 | :--- | :--- |
@@ -190,7 +198,7 @@ flowchart LR
 O servidor é a autoridade sobre as ações da mesa: o cliente não decide sozinho quem pode mover ou editar um item.
 
 <details>
-<summary><strong>🔧 Protocolo WebSocket</strong></summary>
+<summary><strong><img src="docs/assets/icons/settings.svg" width="18" height="18" alt=""> Protocolo WebSocket</strong></summary>
 
 Endpoint: <code>/ws/mesas/&lt;id&gt;/</code>.
 
@@ -223,7 +231,7 @@ tabletop/
 
 As regras de negócio e autorização ficam nos serviços, compartilhados pelas views HTTP e pelos consumers WebSocket.
 
-## 🔐 Configuração do ambiente
+## <img src="docs/assets/icons/lock.svg" width="18" height="18" alt=""> Configuração do ambiente
 
 O arquivo <code>.env.example</code> fornece as variáveis necessárias. **Nunca publique o seu <code>.env</code>**, que pode conter credenciais.
 
@@ -239,7 +247,7 @@ O arquivo <code>.env.example</code> fornece as variáveis necessárias. **Nunca 
 
 Ao usar Supabase, substitua o marcador de senha da URL pela credencial real. Se a conexão direta IPv6 falhar, use a string do *Session pooler* disponibilizada no painel. Para produção, configure HTTPS/WSS, armazenamento persistente e credenciais seguras; não use o servidor de desenvolvimento.
 
-## 🧪 Testes e qualidade
+## <img src="docs/assets/icons/flask.svg" width="18" height="18" alt=""> Testes e qualidade
 
 Instale as dependências de desenvolvimento antes de executar os testes:
 
@@ -258,9 +266,7 @@ Os testes usam SQLite em memória por padrão, sem tocar o banco configurado no 
 
 <div align="center">
 
-  <sub>⚔️ Um projeto de engenharia de software para quem gosta de RPG de mesa.</sub>
-
-  <p><strong>Prepare o mapa. Reúna a party. Que comece a aventura.</strong></p>
+  <sub>Um projeto de engenharia de software para quem gosta de RPG de mesa.</sub>
 
   <a href="docs/ESPECIFICACAO.md">Ler a especificação técnica</a>
 
