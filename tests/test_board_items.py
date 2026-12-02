@@ -353,3 +353,53 @@ def test_snapshot_has_no_asset_files_of_other_tables(dm_member, outsider, make_u
 
 def test_api_move_url_names_exist():
     assert reverse("board:api-item-move", args=["8b0d6c3a-0000-4000-8000-000000000000"] * 2)
+
+
+# --- Imagem de mapa solta no tabuleiro: tamanho natural e mapa que cresce -------------------------
+
+
+def _drop(dm_member, asset, **extra):
+    data = {"kind": "map_image", "name": "Mapa", "x": 0, "y": 0, "asset_id": str(asset.pk)}
+    return items.create_item(dm_member, {**data, **extra})
+
+
+def test_dropped_map_image_grows_the_map_to_fit(dm_member, asset):
+    active = Map.objects.get(table=dm_member.table, is_active=True)
+    assert (active.cols, active.rows) == (20, 15)
+    item, _ = _drop(dm_member, asset, w=30, h=22.5, expand_map=True)
+    active.refresh_from_db()
+    assert (active.cols, active.rows) == (30, 23)
+    assert (float(item.w), float(item.h)) == (30, 22.5)
+
+
+def test_dropped_map_image_never_shrinks_the_map(dm_member, asset):
+    _drop(dm_member, asset, w=5, h=5, expand_map=True)
+    active = Map.objects.get(table=dm_member.table, is_active=True)
+    assert (active.cols, active.rows) == (20, 15)
+
+
+def test_oversized_map_image_is_scaled_down_to_the_limit(dm_member, asset):
+    item, _ = _drop(dm_member, asset, w=200, h=100, expand_map=True)
+    active = Map.objects.get(table=dm_member.table, is_active=True)
+    assert (active.cols, active.rows) == (100, 50)
+    assert float(item.w) == 100 and float(item.h) == 50  # proporção mantida
+
+
+def test_map_image_without_expand_flag_still_fails_out_of_bounds(dm_member, asset):
+    with pytest.raises(BoardError) as exc:
+        _drop(dm_member, asset, w=30, h=10)
+    assert exc.value.code == "out_of_bounds"
+
+
+def test_resizing_map_image_can_grow_the_map(dm_member, asset):
+    item, _ = _drop(dm_member, asset, w=10, h=10)
+    items.update_item(dm_member, item.pk, item.version, {"w": 40, "h": 25, "expand_map": True})
+    active = Map.objects.get(table=dm_member.table, is_active=True)
+    assert (active.cols, active.rows) == (40, 25)
+
+
+def test_player_cannot_use_expand_map(player_member, dm_member, asset):
+    item, _ = _drop(dm_member, asset, w=10, h=10)
+    with pytest.raises(BoardError) as exc:
+        items.update_item(player_member, item.pk, item.version, {"w": 40, "expand_map": True})
+    assert exc.value.status == 403

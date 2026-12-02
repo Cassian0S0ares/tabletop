@@ -134,7 +134,9 @@ def map_activate(request, member, map_id):
 @api_view("POST")
 def item_create(request, member):
     item, seq = items.create_item(member, body(request))
-    return _item_response(item, seq, member)
+    response = _item_response(item, seq, member)
+    response["map"] = serialize_map(item.map)  # pode ter crescido (imagem de mapa solta)
+    return response
 
 
 @api_view("PATCH", "DELETE")
@@ -145,7 +147,9 @@ def item_detail(request, member, item_id):
     item, seq = items.update_item(
         member, item_id, data.get("base_version"), data.get("changes") or {}
     )
-    return _item_response(item, seq, member)
+    response = _item_response(item, seq, member)
+    response["map"] = serialize_map(item.map)
+    return response
 
 
 @api_view("POST")

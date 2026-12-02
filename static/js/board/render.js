@@ -110,6 +110,53 @@ export function createRenderer(canvas, store) {
     return null;
   }
 
+  // --- Redimensionamento (só mestre) -----------------------------------------------------------
+  const HANDLE_PX = 11; // lado visual da alça
+  const HANDLE_HIT = 14; // área de acerto (maior, para o toque)
+
+  /** Item com a prévia do redimensionamento aplicada (se for o item sendo redimensionado). */
+  function eff(item) {
+    const r = store.resize;
+    return r && r.id === item.id ? { ...item, ...r.rect } : item;
+  }
+
+  function canResize(item) {
+    if (!store.isDm || !item || item.locked) return false;
+    if (item.rotation === 90 || item.rotation === 270) return false;
+    return item.kind !== "map_image" || store.editBackground;
+  }
+
+  function corners(item) {
+    return { nw: [item.x, item.y], ne: [item.x + item.w, item.y], sw: [item.x, item.y + item.h], se: [item.x + item.w, item.y + item.h] };
+  }
+
+  /** Qual alça do item selecionado está sob o ponto (px de tela), ou null. */
+  function handleAt(px, py) {
+    const sel = store.selected();
+    if (!canResize(sel)) return null;
+    const v = view();
+    for (const [name, [cx, cy]] of Object.entries(corners(eff(sel)))) {
+      if (Math.abs(px - (v.ox + cx * v.scale)) <= HANDLE_HIT && Math.abs(py - (v.oy + cy * v.scale)) <= HANDLE_HIT) return name;
+    }
+    return null;
+  }
+
+  function drawHandles(item) {
+    const v = view();
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const [cx, cy] of Object.values(corners(item))) {
+      const sx = v.ox + cx * v.scale;
+      const sy = v.oy + cy * v.scale;
+      ctx.fillStyle = "#fff";
+      ctx.strokeStyle = "#7c5cff";
+      ctx.lineWidth = 2;
+      ctx.fillRect(sx - HANDLE_PX / 2, sy - HANDLE_PX / 2, HANDLE_PX, HANDLE_PX);
+      ctx.strokeRect(sx - HANDLE_PX / 2, sy - HANDLE_PX / 2, HANDLE_PX, HANDLE_PX);
+    }
+    ctx.restore();
+  }
+
   // --- Desenho -------------------------------------------------------------------------------
   function position(item) {
     const d = store.drag;
@@ -202,7 +249,7 @@ export function createRenderer(canvas, store) {
     ctx.fillStyle = "#1a1d26";
     ctx.fillRect(0, 0, cols, rows);
 
-    const items = store.sortedItems();
+    const items = store.sortedItems().map(eff);
     const ghost = (item) => (store.isDm && item.visible_to_players === false ? 0.45 : 1);
 
     for (const item of items.filter((i) => i.kind === "map_image")) {
@@ -244,8 +291,9 @@ export function createRenderer(canvas, store) {
       }
     }
 
-    const sel = store.selected();
-    if (sel && sel.kind !== "token") {
+    const selRaw = store.selected();
+    const sel = selRaw && eff(selRaw);
+    if (sel && (sel.kind !== "token" || canResize(sel))) {
       const [x, y] = position(sel);
       const [hw, hh] = halfExtents(sel);
       ctx.setLineDash([0.2, 0.15]);
@@ -254,10 +302,11 @@ export function createRenderer(canvas, store) {
       ctx.strokeRect(x + sel.w / 2 - hw, y + sel.h / 2 - hh, hw * 2, hh * 2);
       ctx.setLineDash([]);
     }
+    if (sel && canResize(sel)) drawHandles(sel);
   }
 
   store.subscribe(request);
-  return { request, resize, fit, zoomAt, centerOn, viewCenterWorld, hitTest, toWorld, clampScale };
+  return { request, resize, fit, zoomAt, centerOn, viewCenterWorld, hitTest, toWorld, clampScale, handleAt, canResize };
 }
 
 export { KIND_ORDER };

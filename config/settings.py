@@ -130,6 +130,9 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Tabletop <no-reply@lo
 # --- Regras do domínio (mesas e convites) ---
 TABLE_MAX_PLAYERS = 6
 INVITE_DEFAULT_VALIDITY_DAYS = 7
+# Quantos pixels de uma imagem de mapa valem 1 quadrado (1,5 m) ao soltá-la no mapa.
+# 70 é o padrão de várias ferramentas de mapa; o mestre ajusta o tamanho depois.
+BOARD_PX_PER_SQUARE = 70
 
 # --- Internacionalização ---
 LANGUAGE_CODE = "pt-br"

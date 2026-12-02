@@ -4,6 +4,7 @@ O servidor monta o que cada papel PODE ver: jogadores nunca recebem itens oculto
 controladores de itens alheios (RNF-S09).
 """
 
+from django.conf import settings
 from django.urls import reverse
 
 from apps.tables.models import TableMember
@@ -97,6 +98,7 @@ def build_snapshot(member: TableMember) -> dict:
             for a in Asset.objects.filter(table=table).select_related("uploaded_by")
         ],
         "areas": [],  # Fase 4
+        "config": {"px_per_square": settings.BOARD_PX_PER_SQUARE},
         "seq": table.seq,
     }
     if member.is_dm:

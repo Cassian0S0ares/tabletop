@@ -5,8 +5,9 @@ trava a mesa -> carrega o alvo -> REAUTORIZA com o estado lido do banco -> confe
 e limites -> grava -> incrementa `seq`. Na Fase 3 os consumers WebSocket chamam as mesmas funções.
 """
 
+import math
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_FLOOR, Decimal, InvalidOperation
 
 from django.db import transaction
 from django.db.models import Max
@@ -21,6 +22,7 @@ from .errors import BoardError
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 TOKEN_SIZES = (1, 2, 3, 4)  # Médio, Grande, Enorme, Imenso
 MAX_OBJECT_SIZE = Decimal("100")
+MAX_MAP_SIDE = 100
 EDITABLE_FIELDS = {
     "name", "x", "y", "w", "h", "rotation", "z", "asset_id", "color",
     "visible_to_players", "locked", "controller_ids",
@@ -154,6 +156,25 @@ def _save(item: MapItem, member: TableMember) -> tuple[MapItem, int]:
     return item, bump_seq(member.table_id)
 
 
+def _fit_map_image(item: MapItem, active_map: Map) -> None:
+    """Imagem de mapa solta no tabuleiro: o MAPA cresce para caber a imagem no tamanho dela.
+
+    Se a imagem for maior que o limite do mapa (100 quadrados), ela é reduzida (mantendo a
+    proporção) em vez de falhar. Nunca encolhe o mapa.
+    """
+    biggest = max(item.w, item.h)
+    if biggest > MAX_MAP_SIDE:
+        factor = Decimal(MAX_MAP_SIDE) / biggest
+        item.w = (item.w * factor).quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
+        item.h = (item.h * factor).quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
+    need_cols = min(MAX_MAP_SIDE, math.ceil(item.x + item.w))
+    need_rows = min(MAX_MAP_SIDE, math.ceil(item.y + item.h))
+    if need_cols > active_map.cols or need_rows > active_map.rows:
+        active_map.cols = max(active_map.cols, need_cols)
+        active_map.rows = max(active_map.rows, need_rows)
+        active_map.save(update_fields=["cols", "rows"])
+
+
 # --- Operações ---------------------------------------------------------------------------------
 
 
@@ -192,6 +213,8 @@ def create_item(member: TableMember, data: dict) -> tuple[MapItem, int]:
     else:
         top = MapItem.objects.filter(map=active_map, kind=kind).aggregate(m=Max("z"))["m"]
         item.z = 0 if top is None else top + 1
+    if kind == MapItem.Kind.MAP_IMAGE and data.get("expand_map"):
+        _fit_map_image(item, active_map)
     _validate_geometry(item, active_map, free=True)
     item.save()
     _set_controllers(item, member, data.get("controller_ids"))
@@ -204,6 +227,8 @@ def update_item(member: TableMember, item_id, base_version, changes: dict) -> tu
     lock_table(member.table_id)
     item = _load(member, item_id)
     _check_version(item, member, base_version)
+    changes = dict(changes)
+    expand_map = bool(changes.pop("expand_map", False))
     unknown = set(changes) - EDITABLE_FIELDS
     if unknown:
         raise BoardError("invalid_value", f"Campo não editável: {', '.join(sorted(unknown))}.")
@@ -233,6 +258,8 @@ def update_item(member: TableMember, item_id, base_version, changes: dict) -> tu
         item.asset = _get_asset(member, changes["asset_id"]) if changes["asset_id"] else None
         if item.kind == MapItem.Kind.MAP_IMAGE and item.asset is None:
             raise BoardError("invalid_value", "Imagem de mapa precisa de uma imagem.")
+    if expand_map and item.kind == MapItem.Kind.MAP_IMAGE:
+        _fit_map_image(item, item.map)
     _validate_geometry(item, item.map, free=True)
     if "controller_ids" in changes:
         _set_controllers(item, member, changes["controller_ids"])

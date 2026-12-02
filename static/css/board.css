@@ -51,3 +51,7 @@ html, body.board-body { height: 100%; overflow: hidden; overscroll-behavior: non
     box-shadow: 0 -8px 24px rgba(0,0,0,.4); z-index: 20; }
   .panel .btn { width: auto; }
 }
+
+#board.drop-target { outline: 3px dashed #7c5cff; outline-offset: -6px; }
+
+[hidden] { display: none !important; }

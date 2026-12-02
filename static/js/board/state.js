@@ -22,6 +22,8 @@ export function createStore(snapshot) {
     editBackground: false, // permite arrastar imagens de fundo (só mestre)
     freeMove: false, // mestre: movimento sem encaixar na grade
     drag: null, // { id, x, y, tx, ty } enquanto arrasta
+    resize: null, // { id, rect: {x, y, w, h} } enquanto redimensiona
+    pxPerSquare: snapshot.config?.px_per_square || 70,
     pending: new Set(), // itens com movimento aguardando o servidor
 
     load(snap) {
@@ -35,6 +37,8 @@ export function createStore(snapshot) {
       this.seq = snap.seq ?? 0;
       if (!this.items.has(this.selectedId)) this.selectedId = null;
       this.drag = null;
+      this.resize = null;
+      this.pxPerSquare = snap.config?.px_per_square || this.pxPerSquare;
       this.pending.clear();
     },
     sortedItems() {

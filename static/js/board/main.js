@@ -34,6 +34,11 @@ async function attempt(fn) {
   }
 }
 
+function syncMap(map) {
+  store.map = map;
+  store.maps = store.maps.map((m) => (m.id === map.id ? map : m));
+}
+
 async function reloadState() {
   const snap = await attempt(() => api.state());
   if (snap) {
@@ -80,6 +85,69 @@ const actions = {
     }
   },
 
+  async commitResize(item, rect) {
+    const before = [item.x, item.y, item.w, item.h].map(Number);
+    if ([rect.x, rect.y, rect.w, rect.h].every((v, i) => v === before[i])) return;
+    const changes = { ...rect };
+    if (item.kind === "map_image") changes.expand_map = true; // o mapa cresce para caber a imagem
+    store.pending.add(item.id);
+    try {
+      const result = await api.updateItem(item.id, item.version, changes);
+      store.upsertItem(result.item);
+      if (result.map) syncMap(result.map);
+      store.seq = result.seq;
+    } catch (error) {
+      toast(describe(error), true);
+      await reloadState();
+    } finally {
+      store.pending.delete(item.id);
+      store.changed("data");
+    }
+  },
+
+  /** Arquivo solto no tabuleiro (ou enviado pelo botão). Sem (wx, wy), nunca cai sobre um item. */
+  async dropFile(file, wx = null, wy = null) {
+    if (!file || !file.type.startsWith("image/")) return toast("Solte um arquivo de imagem (PNG, JPEG ou WebP).", true);
+    const target = wx === null ? null : renderer.hitTest(wx, wy);
+    if (!target && !store.isDm) return toast("Solte a imagem sobre um token seu para usá-la nele.", true);
+    if (target && !target.can_set_image) return toast("Você não pode trocar a imagem desse item.", true);
+
+    const uploaded = await attempt(() => api.uploadAsset(file));
+    if (!uploaded) return;
+    const asset = uploaded.asset;
+    if (!store.asset(asset.id)) store.assets.unshift(asset);
+
+    if (target) {
+      await actions.setImage(target, asset.id);
+      return toast("Imagem aplicada.");
+    }
+    // Imagem de mapa: entra no tamanho natural (pixels ÷ pixels por quadrado); o mapa cresce.
+    const per = store.pxPerSquare;
+    const round2 = (v) => Math.round(v * 100) / 100;
+    const result = await attempt(() =>
+      api.createItem({
+        kind: "map_image",
+        name: file.name.replace(/\.[^.]+$/, "").slice(0, 60) || "Mapa",
+        x: 0,
+        y: 0,
+        w: round2(asset.width_px / per),
+        h: round2(asset.height_px / per),
+        asset_id: asset.id,
+        visible_to_players: true,
+        controller_ids: [],
+        expand_map: true,
+      }),
+    );
+    if (!result) return;
+    store.upsertItem(result.item);
+    if (result.map) syncMap(result.map);
+    store.editBackground = true; // já deixa pronto para ajustar o tamanho pelas alças
+    store.selectedId = result.item.id;
+    renderer.fit();
+    store.changed("data");
+    toast("Mapa adicionado no tamanho original. Arraste os cantos para ajustar (Shift = livre).");
+  },
+
   async uploadAsset(file) {
     const result = await attempt(() => api.uploadAsset(file));
     if (!result) return false;
@@ -117,6 +185,7 @@ const actions = {
     const result = await attempt(() => api.createItem(payload));
     if (!result) return false;
     store.upsertItem(result.item);
+    if (result.map) syncMap(result.map);
     store.selectedId = result.item.id;
     store.changed("data");
     return true;
@@ -218,6 +287,29 @@ on("btn-panel", () => {
   document.getElementById("btn-panel").setAttribute("aria-expanded", String(open));
   // O canvas muda de largura ao abrir/fechar o painel
   requestAnimationFrame(() => renderer.resize());
+});
+
+// Soltar uma imagem no tabuleiro: mapa novo (mestre) ou imagem de um token/objeto
+canvas.addEventListener("dragover", (e) => {
+  if (![...(e.dataTransfer?.types || [])].includes("Files")) return;
+  e.preventDefault();
+  canvas.classList.add("drop-target");
+});
+canvas.addEventListener("dragleave", () => canvas.classList.remove("drop-target"));
+canvas.addEventListener("drop", (e) => {
+  e.preventDefault();
+  canvas.classList.remove("drop-target");
+  const file = e.dataTransfer?.files?.[0];
+  const r = canvas.getBoundingClientRect();
+  const [wx, wy] = renderer.toWorld(e.clientX - r.left, e.clientY - r.top);
+  actions.dropFile(file, wx, wy);
+});
+const mapFile = document.getElementById("map-file");
+if (store.isDm) document.getElementById("btn-add-map").hidden = false;
+on("btn-add-map", () => mapFile.click());
+mapFile.addEventListener("change", () => {
+  actions.dropFile(mapFile.files[0]);
+  mapFile.value = "";
 });
 
 document.getElementById("btn-grid").setAttribute("aria-pressed", String(store.showGrid));
