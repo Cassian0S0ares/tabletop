@@ -265,6 +265,32 @@ export function createRenderer(canvas, store) {
     ctx.restore();
   }
 
+  /** Rótulo em pílula escura (legível sobre tokens e áreas), com borda na cor da área. */
+  function pill(text, wx, wy, size, border) {
+    const v = view();
+    const px = size * v.scale;
+    if (px < 7) return;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = `600 ${px}px system-ui, sans-serif`;
+    const w = ctx.measureText(text).width + px * 1.1;
+    const hgt = px * 1.6;
+    const sx = v.ox + wx * v.scale;
+    const sy = v.oy + wy * v.scale;
+    ctx.beginPath();
+    ctx.roundRect(sx - w / 2, sy - hgt / 2, w, hgt, hgt / 2);
+    ctx.fillStyle = "rgba(15, 17, 23, 0.85)";
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = border;
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, sx, sy + px * 0.04);
+    ctx.restore();
+  }
+
   function drawToken(item, x, y) {
     const cx = x + item.w / 2;
     const cy = y + item.h / 2;
@@ -336,15 +362,17 @@ export function createRenderer(canvas, store) {
     for (const area of areas) {
       const preview = area.status === "preview";
       // Quadrados cobertos (regra do centro): ajudam a ler a área na grade
+      // Quadrados que contam (regra do centro): tom leve, só para ler a grade
       ctx.fillStyle = area.color;
-      ctx.globalAlpha = preview ? 0.12 : 0.18;
-      for (const [c, r] of coveredSquares(area, cols, rows)) ctx.fillRect(c, r, 1, 1);
-      ctx.globalAlpha = preview ? 0.14 : 0.22;
+      ctx.globalAlpha = preview ? 0.08 : 0.12;
+      for (const [c, r] of coveredSquares(area, cols, rows)) ctx.fillRect(c + 0.04, r + 0.04, 0.92, 0.92);
+      // A forma em si, mais forte
+      ctx.globalAlpha = preview ? 0.16 : 0.24;
       tracePath(ctx, area);
       ctx.fill();
       ctx.globalAlpha = 1;
-      ctx.setLineDash(preview ? [0.25, 0.18] : []); // tracejado em preview, contínuo confirmada
-      ctx.lineWidth = 0.08;
+      ctx.setLineDash(preview ? [0.3, 0.2] : []); // tracejado em preview, contínuo confirmada
+      ctx.lineWidth = preview ? 0.07 : 0.1;
       ctx.strokeStyle = area.color;
       tracePath(ctx, area);
       ctx.stroke();
@@ -362,8 +390,8 @@ export function createRenderer(canvas, store) {
       let text = area.label || SHAPE_LABEL[area.shape];
       if (area.shape === "cylinder" && area.height) text += ` · alt. ${area.height} q`;
       if (left !== null) text += ` · ${formatRemaining(left)}`;
-      if (area.status === "preview") text += " (posicionando)";
-      label(text, area.origin.x, area.origin.y - 0.45, 0.36, "#fff");
+      if (area.status === "preview") text = `✎ ${text}`;
+      pill(text, area.origin.x, area.origin.y - 0.6, 0.32, area.color);
     }
   }
 
@@ -382,7 +410,17 @@ export function createRenderer(canvas, store) {
       ctx.lineWidth = 0.14;
       ctx.strokeStyle = color;
       ctx.stroke();
-      label("✸", x + item.w - 0.05, y + 0.1, 0.42, color);
+      // Selo no canto (não depende só da cor): círculo escuro com ✸ na cor da área
+      const bx = x + item.w - 0.08;
+      const by = y + 0.08;
+      ctx.beginPath();
+      ctx.arc(bx, by, 0.24, 0, Math.PI * 2);
+      ctx.fillStyle = "#0f1117";
+      ctx.fill();
+      ctx.lineWidth = 0.05;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      label("✸", bx, by + 0.01, 0.34, color);
     }
   }
 

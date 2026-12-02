@@ -3,7 +3,7 @@
 
 export const SHAPES = [
   ["sphere", "Esfera", "◯"],
-  ["cylinder", "Cilindro", "⌭"],
+  ["cylinder", "Cilindro", "◎"],
   ["cube", "Cubo", "▢"],
   ["cone", "Cone", "◁"],
   ["line", "Linha", "━"],
