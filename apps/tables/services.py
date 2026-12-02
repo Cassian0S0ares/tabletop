@@ -36,6 +36,14 @@ class JoinError(Exception):
         super().__init__(self.MESSAGES[code])
 
 
+def _members_changed(table_id) -> None:
+    """Avisa as conexões da mesa (com `seq`): a lista muda e quem perdeu o acesso é desligado."""
+    from apps.board import realtime
+    from apps.board.services.common import bump_seq
+
+    realtime.notify_members(table_id, bump_seq(table_id))
+
+
 def normalize_code(raw: str) -> str:
     return "".join(raw.split()).upper()
 
@@ -95,12 +103,14 @@ def delete_table(member: TableMember, confirmation: str) -> None:
     require_dm(member)
     if confirmation.strip() != member.table.name:
         raise ValueError("A confirmação não confere com o nome da mesa.")
+    from apps.board import realtime
     from apps.board.services.assets import purge_table_files
 
-    # Fase 3: avisar conexões WS (table.closed).
     table = member.table
+    table_id = table.pk
     purge_table_files(table)
     table.delete()
+    realtime.notify_closed(table_id)  # as conexões recebem table.closed e são fechadas
 
 
 # --- Convites ------------------------------------------------------------------------------
@@ -199,6 +209,7 @@ def join_with_code(user, raw_code: str) -> tuple[TableMember, bool]:
         member = TableMember.objects.create(table=table, user=user, role=TableMember.Role.PLAYER)
     invite.uses += 1
     invite.save(update_fields=["uses"])
+    _members_changed(table.pk)
     return member, True
 
 
@@ -224,7 +235,7 @@ def remove_member(actor: TableMember, target_id) -> TableMember:
         target.status = TableMember.Status.REMOVED
         target.save(update_fields=["status"])
         target.controls.all().delete()  # perde o controle dos tokens (RF-025)
-        # Fase 3: fechar WebSockets do usuário e emitir member.removed.
+        _members_changed(target.table_id)  # fecha as conexões dele (4403)
     return target
 
 
@@ -235,6 +246,7 @@ def ban_member(actor: TableMember, target_id) -> TableMember:
     target.status = TableMember.Status.BANNED
     target.save(update_fields=["status"])
     target.controls.all().delete()
+    _members_changed(target.table_id)
     return target
 
 
@@ -249,12 +261,14 @@ def unban_member(actor: TableMember, target_id) -> TableMember:
     return target
 
 
+@transaction.atomic
 def leave_table(member: TableMember) -> None:
     if member.is_dm:
         raise PermissionDenied("O mestre não pode sair; encerre a mesa.")
     member.status = TableMember.Status.REMOVED
     member.save(update_fields=["status"])
     member.controls.all().delete()  # tokens ficam sem controlador (RF-027)
+    _members_changed(member.table_id)
 
 
 def touch_access(member: TableMember) -> None:

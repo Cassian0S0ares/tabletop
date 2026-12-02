@@ -54,7 +54,9 @@ def create_map(member: TableMember, name, cols=DEFAULT_COLS, rows=DEFAULT_ROWS) 
         cols=_clean_dim(cols, "Colunas"),
         rows=_clean_dim(rows, "Linhas"),
     )
-    return new_map, bump_seq(member.table_id)
+    seq = bump_seq(member.table_id)
+    realtime.notify_reload(member.table_id, seq)
+    return new_map, seq
 
 
 def _get_map(member: TableMember, map_id) -> Map:
@@ -84,8 +86,9 @@ def update_map(member: TableMember, map_id, *, name=None, cols=None, rows=None) 
             "invalid_size", "Há itens fora do novo tamanho. Mova-os antes de reduzir o mapa."
         )
     target.save()
-    realtime.notify_reload(member.table_id)
-    return target, bump_seq(member.table_id)
+    seq = bump_seq(member.table_id)
+    realtime.notify_reload(member.table_id, seq)
+    return target, seq
 
 
 @transaction.atomic
@@ -99,8 +102,9 @@ def activate_map(member: TableMember, map_id) -> tuple[Map, int]:
         target.is_active = True
         target.save(update_fields=["is_active"])
         # Fase 4: remover aqui as áreas de efeito do mapa anterior (reason "map_changed").
-    realtime.notify_reload(member.table_id)
-    return target, bump_seq(member.table_id)
+    seq = bump_seq(member.table_id)
+    realtime.notify_reload(member.table_id, seq)
+    return target, seq
 
 
 @transaction.atomic
@@ -111,4 +115,6 @@ def delete_map(member: TableMember, map_id) -> int:
     if target.is_active:
         raise BoardError("in_use", "Ative outro mapa antes de excluir o mapa ativo.")
     target.delete()  # itens saem em cascata; as imagens continuam na biblioteca
-    return bump_seq(member.table_id)
+    seq = bump_seq(member.table_id)
+    realtime.notify_reload(member.table_id, seq)
+    return seq

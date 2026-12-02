@@ -5,6 +5,7 @@ class BoardError(Exception):
         "forbidden": 403,
         "not_found": 404,
         "stale_version": 409,
+        "item_locked": 409,
         "in_use": 409,
         "rate_limited": 429,
         "limit_reached": 400,

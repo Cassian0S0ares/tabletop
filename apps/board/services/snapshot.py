@@ -7,9 +7,9 @@ controladores de itens alheios (RNF-S09).
 from django.conf import settings
 from django.urls import reverse
 
-from apps.tables.models import TableMember
+from apps.tables.models import Table, TableMember
 
-from .. import permissions
+from .. import permissions, presence
 from ..models import Asset, Map, MapItem
 
 
@@ -77,7 +77,10 @@ def serialize_map(m: Map) -> dict:
 
 
 def build_snapshot(member: TableMember) -> dict:
-    table = member.table
+    # O `seq` é lido ANTES do estado: um evento que chegue depois com `seq` maior pode repetir
+    # algo que o snapshot já mostra (inofensivo: o cliente relê o item), mas nunca se perde.
+    table = Table.objects.get(pk=member.table_id)
+    online = set(presence.online_member_ids(table.pk))
     members = table.members.select_related("user").filter(status=TableMember.Status.ACTIVE)
     active_map = Map.objects.filter(table=table, is_active=True).first()
     items = []
@@ -90,7 +93,13 @@ def build_snapshot(member: TableMember) -> dict:
         "table": {"id": str(table.pk), "name": table.name},
         "me": {"member_id": str(member.pk), "role": member.role},
         "members": [
-            {"id": str(m.pk), "display_name": m.user.display_name, "role": m.role} for m in members
+            {
+                "id": str(m.pk),
+                "display_name": m.user.display_name,
+                "role": m.role,
+                "online": str(m.pk) in online,
+            }
+            for m in members
         ],
         "map": serialize_map(active_map) if active_map else None,
         "items": items,

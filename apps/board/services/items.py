@@ -14,7 +14,7 @@ from django.db.models import Max
 
 from apps.tables.models import TableMember
 
-from .. import permissions, realtime
+from .. import leases, permissions, realtime
 from ..models import Asset, ItemControl, Map, MapItem
 from .common import MAX_ITEMS_PER_MAP, bump_seq, get_active_map, lock_table
 from .errors import BoardError
@@ -164,6 +164,20 @@ def _check_version(item: MapItem, member: TableMember, base_version) -> None:
         )
 
 
+def _check_lease(item: MapItem, member: TableMember) -> None:
+    """Outro participante está arrastando o item (C1). O mestre passa por cima (C2)."""
+    if member.is_dm:
+        return
+    holder = leases.holder(member.table_id, item.pk)
+    if holder is None or holder == str(member.pk):
+        return
+    other = TableMember.objects.select_related("user").filter(pk=holder).first()
+    name = other.user.display_name if other else "Outra pessoa"
+    raise BoardError(
+        "item_locked", f"{name} está movendo este item.", detail={"by": holder, "by_name": name}
+    )
+
+
 def _require_dm(member: TableMember) -> None:
     if not permissions.can_manage_board(member):
         raise BoardError("forbidden", "Apenas o mestre pode fazer isto.")
@@ -172,8 +186,9 @@ def _require_dm(member: TableMember) -> None:
 def _save(item: MapItem, member: TableMember) -> tuple[MapItem, int]:
     item.version += 1
     item.save()
-    realtime.notify_item(member.table_id, item.pk)
-    return item, bump_seq(member.table_id)
+    seq = bump_seq(member.table_id)
+    realtime.notify_item(member.table_id, item.pk, seq)
+    return item, seq
 
 
 def _fit_map_image(item: MapItem, active_map: Map) -> None:
@@ -244,8 +259,9 @@ def create_item(member: TableMember, data: dict) -> tuple[MapItem, int]:
     _validate_geometry(item, active_map, free=True)
     item.save()
     _set_controllers(item, member, data.get("controller_ids"))
-    realtime.notify_item(member.table_id, item.pk)
-    return item, bump_seq(member.table_id)
+    seq = bump_seq(member.table_id)
+    realtime.notify_item(member.table_id, item.pk, seq)
+    return item, seq
 
 
 def _apply_geometry(item: MapItem, changes: dict) -> None:
@@ -337,9 +353,16 @@ def move_item(member: TableMember, item_id, x, y, base_version) -> tuple[MapItem
     # Reautoriza com o estado do banco: revogação de controle ou trava valem na hora (C4).
     if not permissions.can_move_item(member, item):
         raise BoardError("forbidden", "Você não pode mover este item.")
+    _check_lease(item, member)
     _check_version(item, member, base_version)
     item.x, item.y = _dec(x, "x"), _dec(y, "y")
     _validate_geometry(item, item.map, free=member.is_dm)
+    table_id, item_pk, member_pk = member.table_id, item.pk, member.pk
+    # Movimento confirmado encerra o arrasto. O do mestre encerra o de qualquer um (C2).
+    if member.is_dm:
+        transaction.on_commit(lambda: leases.clear(table_id, item_pk))
+    else:
+        transaction.on_commit(lambda: leases.release(table_id, item_pk, member_pk))
     return _save(item, member)
 
 
@@ -361,6 +384,7 @@ def delete_item(member: TableMember, item_id) -> int:
     item = _load(member, item_id)
     item_pk = item.pk
     item.delete()
-    realtime.notify_removed(member.table_id, item_pk)
     # Fase 4: limpar caster_token e affected_token_ids das áreas que referenciam o item.
-    return bump_seq(member.table_id)
+    seq = bump_seq(member.table_id)
+    realtime.notify_removed(member.table_id, item_pk, seq)
+    return seq
