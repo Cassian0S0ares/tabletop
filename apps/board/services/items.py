@@ -14,7 +14,7 @@ from django.db.models import Max
 
 from apps.tables.models import TableMember
 
-from .. import permissions
+from .. import permissions, realtime
 from ..models import Asset, ItemControl, Map, MapItem
 from .common import MAX_ITEMS_PER_MAP, bump_seq, get_active_map, lock_table
 from .errors import BoardError
@@ -59,9 +59,16 @@ def _clean_color(value) -> str:
 
 
 def _clean_rotation(value) -> int:
-    if value not in (0, 90, 180, 270):
-        raise BoardError("invalid_value", "A rotação deve ser 0, 90, 180 ou 270.")
-    return value
+    """Graus inteiros, 0 a 359 (giro livre). 360 e negativos são normalizados."""
+    if isinstance(value, bool) or value is None:
+        raise BoardError("invalid_value", "Rotação inválida.")
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise BoardError("invalid_value", "Rotação inválida.") from None
+    if not math.isfinite(number):
+        raise BoardError("invalid_value", "Rotação inválida.")
+    return round(number) % 360
 
 
 def _is_integer(value: Decimal) -> bool:
@@ -69,12 +76,12 @@ def _is_integer(value: Decimal) -> bool:
 
 
 def visual_box(item: MapItem) -> tuple[Decimal, Decimal, Decimal, Decimal]:
-    """Caixa que o item ocupa de fato (esquerda, topo, largura, altura): em 90°/270° a largura
-    e a altura se trocam, girando em torno do centro."""
-    if item.rotation in (90, 270):
-        width, height = item.h, item.w
-    else:
-        width, height = item.w, item.h
+    """Caixa envolvente que o item ocupa de fato (esquerda, topo, largura, altura): o item gira
+    em torno do centro, então a caixa cresce conforme o ângulo."""
+    rad = math.radians(item.rotation)
+    cos, sin = abs(math.cos(rad)), abs(math.sin(rad))
+    width = Decimal(str(round(float(item.w) * cos + float(item.h) * sin, 4)))
+    height = Decimal(str(round(float(item.w) * sin + float(item.h) * cos, 4)))
     left = item.x + (item.w - width) / 2
     top = item.y + (item.h - height) / 2
     return left, top, width, height
@@ -91,7 +98,13 @@ def _validate_geometry(item: MapItem, active_map: Map, *, free: bool) -> None:
         if not (0 < item.w <= MAX_OBJECT_SIZE and 0 < item.h <= MAX_OBJECT_SIZE):
             raise BoardError("invalid_size", "Tamanho inválido (até 100 quadrados por lado).")
     left, top, width, height = visual_box(item)
-    if left < 0 or top < 0 or left + width > active_map.cols or top + height > active_map.rows:
+    eps = Decimal("0.005")  # tolerância de arredondamento da trigonometria
+    if (
+        left < -eps
+        or top < -eps
+        or left + width > active_map.cols + eps
+        or top + height > active_map.rows + eps
+    ):
         raise BoardError("out_of_bounds", "O item ficaria fora do mapa.")
 
 
@@ -159,6 +172,7 @@ def _require_dm(member: TableMember) -> None:
 def _save(item: MapItem, member: TableMember) -> tuple[MapItem, int]:
     item.version += 1
     item.save()
+    realtime.notify_item(member.table_id, item.pk)
     return item, bump_seq(member.table_id)
 
 
@@ -179,8 +193,8 @@ def _fit_map_image(item: MapItem, active_map: Map) -> None:
     if top < 0:
         item.y -= top
     left, top, width, height = visual_box(item)
-    need_cols = min(MAX_MAP_SIDE, math.ceil(left + width))
-    need_rows = min(MAX_MAP_SIDE, math.ceil(top + height))
+    need_cols = min(MAX_MAP_SIDE, math.ceil(left + width - Decimal("0.005")))
+    need_rows = min(MAX_MAP_SIDE, math.ceil(top + height - Decimal("0.005")))
     if need_cols > active_map.cols or need_rows > active_map.rows:
         active_map.cols = max(active_map.cols, need_cols)
         active_map.rows = max(active_map.rows, need_rows)
@@ -230,6 +244,7 @@ def create_item(member: TableMember, data: dict) -> tuple[MapItem, int]:
     _validate_geometry(item, active_map, free=True)
     item.save()
     _set_controllers(item, member, data.get("controller_ids"))
+    realtime.notify_item(member.table_id, item.pk)
     return item, bump_seq(member.table_id)
 
 
@@ -344,6 +359,8 @@ def delete_item(member: TableMember, item_id) -> int:
     _require_dm(member)
     lock_table(member.table_id)
     item = _load(member, item_id)
+    item_pk = item.pk
     item.delete()
+    realtime.notify_removed(member.table_id, item_pk)
     # Fase 4: limpar caster_token e affected_token_ids das áreas que referenciam o item.
     return bump_seq(member.table_id)

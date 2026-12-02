@@ -1,11 +1,22 @@
 import os
 
-from channels.routing import ProtocolTypeRouter
+from channels.auth import AuthMiddlewareStack
+from channels.routing import ProtocolTypeRouter, URLRouter
+from channels.security.websocket import AllowedHostsOriginValidator
 from django.core.asgi import get_asgi_application
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
 django_asgi_app = get_asgi_application()
 
-# Na Fase 3 entram aqui as rotas WebSocket (consumers da mesa).
-application = ProtocolTypeRouter({"http": django_asgi_app})
+from apps.board.routing import websocket_urlpatterns  # noqa: E402  (precisa do app já carregado)
+
+application = ProtocolTypeRouter(
+    {
+        "http": django_asgi_app,
+        # Valida a origem (anti cross-site WebSocket hijacking) e autentica pela sessão.
+        "websocket": AllowedHostsOriginValidator(
+            AuthMiddlewareStack(URLRouter(websocket_urlpatterns))
+        ),
+    }
+)

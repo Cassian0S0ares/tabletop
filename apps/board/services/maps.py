@@ -5,7 +5,7 @@ from django.db.models import F, Q
 
 from apps.tables.models import TableMember
 
-from .. import permissions
+from .. import permissions, realtime
 from ..models import Map, MapItem
 from .common import MAX_MAPS_PER_TABLE, bump_seq, lock_table
 from .errors import BoardError
@@ -84,6 +84,7 @@ def update_map(member: TableMember, map_id, *, name=None, cols=None, rows=None) 
             "invalid_size", "Há itens fora do novo tamanho. Mova-os antes de reduzir o mapa."
         )
     target.save()
+    realtime.notify_reload(member.table_id)
     return target, bump_seq(member.table_id)
 
 
@@ -98,6 +99,7 @@ def activate_map(member: TableMember, map_id) -> tuple[Map, int]:
         target.is_active = True
         target.save(update_fields=["is_active"])
         # Fase 4: remover aqui as áreas de efeito do mapa anterior (reason "map_changed").
+    realtime.notify_reload(member.table_id)
     return target, bump_seq(member.table_id)
 
 

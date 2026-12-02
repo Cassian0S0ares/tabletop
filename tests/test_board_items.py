@@ -111,7 +111,7 @@ def test_player_cannot_create_update_or_delete(player_member, mk_item):
         ({"y": -1}, "out_of_bounds"),
         ({"name": "  "}, "invalid_value"),
         ({"color": "vermelho"}, "invalid_value"),
-        ({"rotation": 45}, "invalid_value"),
+        ({"rotation": "abc"}, "invalid_value"),
         ({"kind": "dragao"}, "invalid_value"),
         ({"x": "abc"}, "invalid_value"),
         ({"x": float("nan")}, "invalid_value"),
@@ -445,3 +445,22 @@ def test_player_cannot_use_expand_map(player_member, dm_member, asset):
     with pytest.raises(BoardError) as exc:
         items.update_item(player_member, item.pk, item.version, {"w": 40, "expand_map": True})
     assert exc.value.status == 403
+
+
+def test_rotation_is_free_360_and_normalized(dm_member, mk_item):
+    obj = mk_item()
+    item, _ = items.adjust_item(dm_member, obj.pk, 1, {"rotation": 47})
+    assert item.rotation == 47
+    item, _ = items.adjust_item(dm_member, obj.pk, item.version, {"rotation": 360})
+    assert item.rotation == 0
+    item, _ = items.adjust_item(dm_member, obj.pk, item.version, {"rotation": -90})
+    assert item.rotation == 270
+
+
+def test_diagonal_rotation_uses_the_rotated_bounding_box(dm_member, mk_item):
+    # 2x2 a 45° ocupa ~2,83 de lado: encostado na borda esquerda não cabe mais
+    obj = mk_item(x=0, y=5, w=2, h=2, kind="object")
+    with pytest.raises(BoardError) as exc:
+        items.adjust_item(dm_member, obj.pk, 1, {"rotation": 45})
+    assert code_of(exc) == "out_of_bounds"
+    items.adjust_item(dm_member, obj.pk, 1, {"rotation": 45, "x": 1})

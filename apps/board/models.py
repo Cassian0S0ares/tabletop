@@ -94,7 +94,7 @@ class MapItem(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(w__gt=0, h__gt=0), name="item_size_positive"),
             models.CheckConstraint(
-                condition=Q(rotation__in=[0, 90, 180, 270]), name="item_rotation_valid"
+                condition=Q(rotation__gte=0, rotation__lt=360), name="item_rotation_valid"
             ),
         ]
 
