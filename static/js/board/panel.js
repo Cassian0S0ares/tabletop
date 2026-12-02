@@ -2,7 +2,9 @@
 // Jogador: seus tokens, troca de imagem do próprio token e upload.
 // Esta interface só esconde o que o usuário não pode fazer: quem decide é o servidor.
 
+import { describeSize, formatRemaining, remaining, SHAPE_LABEL } from "./areas.js";
 import { h } from "./dom.js";
+import { canEditArea } from "./state.js";
 
 const KIND_ICON = { map_image: "🗺", object: "▣", token: "●" };
 const KIND_LABEL = { map_image: "Fundo", object: "Objeto", token: "Token" };
@@ -204,6 +206,32 @@ export function createPanel(root, store, actions) {
         h("button", { class: "btn btn-sm", type: "button", onClick: async () => { if (await actions.createMap(draft)) { draft.name = ""; } } }, "Criar mapa")));
   }
 
+  // --- Áreas e atingidos (RF-065) ----------------------------------------------------------
+
+  function areasSection() {
+    const list = [...store.areas.values()].filter((a) => remaining(a, store.clockOffset) !== 0);
+    const tokenName = (id) => store.items.get(id)?.name;
+    return h("div", {},
+      h("button", { class: "btn btn-sm", type: "button", onClick: () => actions.openAreaTool() }, "◎ Nova área"),
+      list.length === 0 && h("p", { class: "muted" }, "Nenhuma área no mapa. Use “◎ Área” para lançar uma."),
+      list.map((a) => {
+        const left = remaining(a, store.clockOffset);
+        const names = (a.affected_token_ids || []).map(tokenName).filter(Boolean);
+        const status = a.status === "preview" ? "posicionando" : left === null ? "até remover" : `expira em ${formatRemaining(left)}`;
+        return h("div", { class: "card-inner area-card" },
+          h("div", { class: "row" },
+            h("span", { class: "swatch-dot", style: `background:${a.color}` }),
+            h("strong", { class: "grow" }, a.label || SHAPE_LABEL[a.shape]),
+            h("span", { class: "muted small" }, status)),
+          h("p", { class: "muted small" }, `${SHAPE_LABEL[a.shape]} · ${describeSize(a)} · por ${store.memberName(a.created_by)}`),
+          h("p", { class: "small" }, h("strong", {}, `Atingidos (${names.length}): `), names.length ? names.join(", ") : "nenhum"),
+          h("div", { class: "row" },
+            h("button", { class: "btn btn-ghost btn-sm", type: "button", onClick: () => actions.centerArea(a) }, "Ver"),
+            canEditArea(store, a) && a.status === "active" && h("button", { class: "btn btn-ghost btn-sm", type: "button", onClick: () => actions.recalcArea(a.id) }, "Recalcular"),
+            canEditArea(store, a) && h("button", { class: "btn btn-danger btn-sm", type: "button", onClick: () => actions.removeArea(a.id) }, "Remover")));
+      }));
+  }
+
   // --- Jogador -----------------------------------------------------------------------------
 
   function playerView() {
@@ -218,6 +246,7 @@ export function createPanel(root, store, actions) {
         h("strong", {}, sel.name),
         h("p", { class: "muted small" }, `${sel.w}×${sel.h} quadrados · ${sel.can_move ? "você pode mover" : "somente o mestre move"}`),
         sel.can_set_image && h("div", {}, h("label", {}, "Imagem do token"), imagePicker(store, sel.asset_id, (id) => id && actions.setImage(sel, id), { allowNone: false }))),
+      h("h3", {}, "Áreas e atingidos"), areasSection(),
       h("h3", {}, "Minhas imagens"), uploader(), library(),
       h("h3", {}, "Participantes"),
       h("ul", { class: "list" }, store.members.map((m) => h("li", {}, h("span", { class: "online-dot", "data-on": String(store.online.has(m.id)), title: store.online.has(m.id) ? "Online" : "Offline" }), m.display_name, h("span", { class: "badge" }, m.role === "dm" ? "Mestre" : "Jogador")))));
@@ -227,8 +256,8 @@ export function createPanel(root, store, actions) {
     root.replaceChildren();
     if (store.isDm) {
       root.append(
-        tabs([["items", "Itens"], ["images", "Imagens"], ["maps", "Mapas"]]),
-        ui.tab === "images" ? dmImagesTab() : ui.tab === "maps" ? dmMapsTab() : dmItemsTab(),
+        tabs([["items", "Itens"], ["areas", "Áreas"], ["images", "Imagens"], ["maps", "Mapas"]]),
+        ui.tab === "images" ? dmImagesTab() : ui.tab === "maps" ? dmMapsTab() : ui.tab === "areas" ? areasSection() : dmItemsTab(),
       );
     } else {
       root.append(playerView());

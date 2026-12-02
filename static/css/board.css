@@ -96,3 +96,30 @@ html, body.board-body { height: 100%; overflow: hidden; overscroll-behavior: non
 .conn-banner a { color: inherit; font-weight: 600; margin-left: 8px; }
 .online-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #5a5f6b; }
 .online-dot[data-on="true"] { background: #3ecf6e; }
+
+/* Ferramenta de área (§9.5) */
+.area-tool { position: absolute; left: 10px; bottom: 10px; z-index: 30; width: min(340px, calc(100% - 20px));
+  max-height: calc(100% - 20px); overflow-y: auto; padding: 10px 12px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.area-tool[hidden] { display: none; }
+.area-tool-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.area-tool .field { margin-bottom: 8px; }
+.area-tool .field label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 2px; }
+.area-tool input[type=text], .area-tool select { width: 100%; min-height: 38px; padding: 6px 10px; background: var(--bg);
+  color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.area-tool-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.area-tool-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.area-tool-error { color: #ffb3b5; font-size: .85rem; margin: 4px 0; }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.seg button { min-height: 36px; padding: 0 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; font: inherit; font-size: .85rem; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.swatches { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.swatch[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.swatch-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.area-card .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.area-card p { margin: 4px 0; }
+@media (max-width: 767px) {
+  .area-tool { left: 0; right: 0; bottom: 0; width: auto; max-height: 60dvh; border-radius: 14px 14px 0 0; }
+}

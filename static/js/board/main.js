@@ -4,6 +4,7 @@
 
 import { ApiError, createApi } from "./api.js";
 import { h, toast } from "./dom.js";
+import { createAreaTool } from "./areatool.js";
 import { attachInput } from "./input.js";
 import { createLive, LiveError } from "./live.js";
 import { createPanel } from "./panel.js";
@@ -42,6 +43,7 @@ async function attempt(fn) {
 const tableId = location.pathname.match(/mesas\/([0-9a-f-]{36})/)?.[1];
 const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/mesas/${tableId}/`;
 let inputCtl = null; // preenchido por attachInput, mais abaixo
+let areaTool = null; // ferramenta de área, criada mais abaixo
 
 function applyRemoteItem(item, map) {
   if (store.drag?.id === item.id || store.resize?.id === item.id) return; // eu mesmo estou mexendo
@@ -68,6 +70,7 @@ const live = createLive(wsUrl, {
     const mapChanged = store.map?.id !== snap.map?.id;
     if (store.drag) inputCtl?.abort();
     store.load(snap);
+    if (areaTool?.isOpen() && mapChanged) areaTool.close(false);
     if (mapChanged) renderer.fit();
     store.changed("data");
   },
@@ -82,6 +85,13 @@ const live = createLive(wsUrl, {
         store.removeItem(p.item_id);
         store.changed("data");
       }
+    } else if (msg.type === "area.updated") {
+      store.areas.set(p.area.id, p.area);
+      store.changed("data");
+    } else if (msg.type === "area.removed") {
+      store.areas.delete(p.area_id);
+      areaTool?.removed(p.area_id);
+      store.changed("data");
     } else if (msg.type === "members.updated") {
       store.members = p.members;
       store.online = new Set(p.members.filter((m) => m.online).map((m) => m.id));
@@ -102,6 +112,11 @@ const live = createLive(wsUrl, {
     } else if (msg.type === "item.grabbed") {
       // O mestre tomou o item que eu arrastava (C2): o arrasto é cancelado
       if (p.by !== store.me.member_id) abortDrag(p.item_id, `${store.memberName(p.by)} pegou este item.`);
+    } else if (msg.type === "area.updated" && msg.transient) {
+      // Alguém posicionando uma área (efêmero, sem seq): redesenha sem refazer o painel
+      const isNew = !store.areas.has(p.area.id);
+      store.areas.set(p.area.id, p.area);
+      store.changed(isNew ? "data" : "view");
     } else if (msg.type === "presence.update") {
       store.online = new Set(p.online);
       store.changed("data");
@@ -110,6 +125,8 @@ const live = createLive(wsUrl, {
   onStatus(status, info) {
     store.readOnly = status !== "online";
     if (store.readOnly && store.drag) inputCtl?.abort(); // arrasto em andamento é cancelado
+    // Sem conexão o servidor já descartou o preview (§3.7.6): fecha a ferramenta
+    if (store.readOnly && status !== "connecting" && areaTool?.isOpen()) areaTool.close(false);
     showConnection(status, info);
     store.changed("data");
   },
@@ -431,6 +448,34 @@ const actions = {
     store.changed("data");
   },
 
+  // --- Áreas de efeito ---
+  openAreaTool: () => areaTool.open(),
+  closeAreaTool: () => areaTool.close(),
+  areaPointer: (kind, wx, wy, e) => areaTool.pointer(kind, wx, wy, e),
+
+  centerArea(area) {
+    renderer.centerOn(area.origin.x, area.origin.y);
+  },
+
+  async removeArea(id) {
+    try {
+      await live.command("area.remove", { area_id: id });
+    } catch (error) {
+      toast(describe(error), true);
+    }
+  },
+
+  async recalcArea(id) {
+    try {
+      const result = await live.command("area.recalculate", { area_id: id });
+      store.areas.set(id, result.area);
+      store.changed("data");
+      toast(`Atingidos recalculados: ${result.area.affected_token_ids.length}.`);
+    } catch (error) {
+      toast(describe(error), true);
+    }
+  },
+
   toggleGrid() {
     store.showGrid = !store.showGrid;
     localStorage.setItem("tt.grid", store.showGrid ? "1" : "0");
@@ -441,7 +486,8 @@ const actions = {
 
 // Sem conexão, nada é alterado: o servidor é a fonte da verdade e não há fila offline (§7.4).
 const WRITES = ["adjust", "commitResize", "commitRotate", "dropFile", "uploadAsset", "deleteAsset", "createItem",
-  "saveItem", "toggleLock", "moveLayer", "deleteItem", "setImage", "createMap", "updateMap", "activateMap", "deleteMap"];
+  "saveItem", "toggleLock", "moveLayer", "deleteItem", "setImage", "createMap", "updateMap", "activateMap", "deleteMap",
+  "openAreaTool", "removeArea", "recalcArea"];
 for (const name of WRITES) {
   const fn = actions[name];
   actions[name] = (...args) => {
@@ -453,6 +499,15 @@ for (const name of WRITES) {
 
 // --- Ligações ---------------------------------------------------------------------------------
 inputCtl = attachInput(canvas, store, renderer, actions);
+areaTool = createAreaTool(document.querySelector(".board-main"), store, live, describe);
+// Contagem regressiva das áreas e sumiço na hora certa, pelo relógio do servidor
+setInterval(() => {
+  if ([...store.areas.values()].some((a) => a.status === "active" && a.expires_at)) {
+    // Refaz o painel também (contagem), menos quando alguém digita nele
+    const typing = document.activeElement?.matches?.("input, select, textarea");
+    store.changed(typing ? "view" : "data");
+  }
+}, 1000);
 createPanel(panelEl, store, actions);
 createToolbar(panelEl.parentElement, canvas, store, actions);
 
@@ -466,6 +521,7 @@ on("btn-refresh", async () => {
   if (await reloadState()) toast("Estado atualizado.");
 });
 on("conn", () => toast(document.getElementById("conn").title));
+on("btn-area", () => (areaTool.isOpen() ? actions.closeAreaTool() : actions.openAreaTool()));
 on("btn-center", () => {
   const mine = store.myTokens().find((i) => i.kind === "token") || store.sortedItems().find((i) => i.kind === "token");
   if (!mine) return toast("Você não tem token para centralizar.");
