@@ -114,6 +114,13 @@ export function attachInput(canvas, store, renderer, actions) {
     if (pointers.size > 2) return;
 
     const p = local(e);
+    if (store.tool === "area") {
+      // Ferramenta de área: tocar posiciona a origem, arrastar aponta
+      const [wx, wy] = renderer.toWorld(p.x, p.y);
+      gesture = { type: "area" };
+      actions.areaPointer("down", wx, wy, e);
+      return;
+    }
     const corner = store.readOnly ? null : renderer.handleAt(p.x, p.y);
     if (corner) {
       const it = store.selected();
@@ -167,6 +174,11 @@ export function attachInput(canvas, store, renderer, actions) {
     pointers.set(e.pointerId, p);
     if (!gesture) return;
 
+    if (gesture.type === "area") {
+      const [wx, wy] = renderer.toWorld(p.x, p.y);
+      actions.areaPointer("move", wx, wy, e);
+      return;
+    }
     if (gesture.type === "rotate") {
       const item = store.items.get(gesture.id);
       if (!item) return cancelDrag();
@@ -236,6 +248,11 @@ export function attachInput(canvas, store, renderer, actions) {
   function end(e) {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
+    if (gesture?.type === "area") {
+      actions.areaPointer("up", 0, 0, e);
+      gesture = null;
+      return;
+    }
     if (gesture?.type === "rotate") {
       const item = store.items.get(gesture.id);
       const preview = store.resize;
@@ -295,7 +312,10 @@ export function attachInput(canvas, store, renderer, actions) {
 
   window.addEventListener("keydown", (e) => {
     if (e.target.matches?.("input, select, textarea")) return;
-    if (e.key === "Escape") cancelDrag();
+    if (e.key === "Escape") {
+      if (store.tool === "area") actions.closeAreaTool();
+      else cancelDrag();
+    }
     if (e.key === "g" || e.key === "G") actions.toggleGrid();
   });
 

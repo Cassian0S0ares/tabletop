@@ -1,6 +1,7 @@
 // Desenho do mapa em Canvas 2D. Unidade do mundo = 1 quadrado (1,5 m); origem no canto
 // superior esquerdo do mapa, x para a direita, y para baixo (como na especificação, §3.7.3).
 
+import { coveredSquares, formatRemaining, remaining, SHAPE_LABEL, tracePath } from "./areas.js";
 import { KIND_ORDER, SCALE_MAX, SCALE_MIN, visualRect } from "./state.js";
 
 const PALETTE = ["#c0392b", "#d35400", "#b7950b", "#1e8449", "#117a8b", "#2e5fb7", "#7d3c98", "#a04668"];
@@ -321,6 +322,70 @@ export function createRenderer(canvas, store) {
     return moving;
   }
 
+  // --- Áreas de efeito -------------------------------------------------------------------------
+  /** Áreas a desenhar: as do servidor ainda valendo + a que eu estou posicionando (local). */
+  function visibleAreas() {
+    const draft = store.draftArea;
+    const list = [...store.areas.values()].filter((a) => a.id !== draft?.id && remaining(a, store.clockOffset) !== 0);
+    if (draft) list.push(draft);
+    return list;
+  }
+
+  function drawAreas(areas) {
+    const { cols, rows } = store.map;
+    for (const area of areas) {
+      const preview = area.status === "preview";
+      // Quadrados cobertos (regra do centro): ajudam a ler a área na grade
+      ctx.fillStyle = area.color;
+      ctx.globalAlpha = preview ? 0.12 : 0.18;
+      for (const [c, r] of coveredSquares(area, cols, rows)) ctx.fillRect(c, r, 1, 1);
+      ctx.globalAlpha = preview ? 0.14 : 0.22;
+      tracePath(ctx, area);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.setLineDash(preview ? [0.25, 0.18] : []); // tracejado em preview, contínuo confirmada
+      ctx.lineWidth = 0.08;
+      ctx.strokeStyle = area.color;
+      tracePath(ctx, area);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(area.origin.x, area.origin.y, 0.12, 0, Math.PI * 2);
+      ctx.fillStyle = area.color;
+      ctx.fill();
+    }
+  }
+
+  function drawAreaLabels(areas) {
+    for (const area of areas) {
+      const left = remaining(area, store.clockOffset);
+      let text = area.label || SHAPE_LABEL[area.shape];
+      if (area.shape === "cylinder" && area.height) text += ` · alt. ${area.height} q`;
+      if (left !== null) text += ` · ${formatRemaining(left)}`;
+      if (area.status === "preview") text += " (posicionando)";
+      label(text, area.origin.x, area.origin.y - 0.45, 0.36, "#fff");
+    }
+  }
+
+  /** Tokens atingidos: anel na cor da área E um ícone (não depende só da cor, §9.5). */
+  function drawAffected(areas) {
+    const hit = new Map();
+    for (const area of areas) for (const id of area.affected_token_ids || []) if (!hit.has(id)) hit.set(id, area.color);
+    for (const [id, color] of hit) {
+      const item = store.items.get(id);
+      if (!item) continue;
+      const [x, y] = position(item);
+      const cx = x + item.w / 2;
+      const cy = y + item.h / 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, item.w / 2 + 0.08, 0, Math.PI * 2);
+      ctx.lineWidth = 0.14;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      label("✸", x + item.w - 0.05, y + 0.1, 0.42, color);
+    }
+  }
+
   function draw() {
     queued = false;
     const animating = stepRemote();
@@ -357,6 +422,9 @@ export function createRenderer(canvas, store) {
     ctx.strokeStyle = "rgba(255,255,255,.45)";
     ctx.strokeRect(0, 0, cols, rows);
 
+    const areas = visibleAreas();
+    drawAreas(areas);
+
     for (const kind of ["object", "token"]) {
       for (const item of items.filter((i) => i.kind === kind)) {
         ctx.globalAlpha = ghost(item);
@@ -367,6 +435,9 @@ export function createRenderer(canvas, store) {
         drawBadges(item, x, y);
       }
     }
+
+    drawAffected(areas);
+    drawAreaLabels(areas);
 
     const selRaw = store.selected();
     const sel = selRaw && eff(selRaw);

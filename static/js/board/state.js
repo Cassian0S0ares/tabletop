@@ -39,6 +39,10 @@ export function createStore(snapshot) {
     pending: new Set(), // itens com movimento aguardando o servidor
     readOnly: true, // sem conexão com o servidor: nada pode ser alterado (RF-057)
     online: new Set(), // ids dos participantes com a mesa aberta agora (RF-058)
+    areas: new Map(), // id -> área de efeito (como o servidor mandou)
+    draftArea: null, // área que EU estou posicionando (desenho local imediato)
+    tool: null, // "area" com a ferramenta de área aberta
+    clockOffset: 0, // relógio do servidor − relógio local (ms), para a contagem regressiva
 
     load(snap) {
       this.me = snap.me;
@@ -49,6 +53,8 @@ export function createStore(snapshot) {
       this.maps = snap.maps || [];
       this.assets = snap.assets || [];
       this.items = new Map((snap.items || []).map((i) => [i.id, i]));
+      this.areas = new Map((snap.areas || []).map((a) => [a.id, a]));
+      if (snap.server_time) this.clockOffset = Date.parse(snap.server_time) - Date.now();
       if (!this.items.has(this.selectedId)) this.selectedId = null;
       this.drag = null;
       this.resize = null;
@@ -91,4 +97,9 @@ export function createStore(snapshot) {
   };
   store.load(snapshot);
   return store;
+}
+
+/** Pode mexer na área? O criador ou o mestre (o servidor confere de novo). */
+export function canEditArea(store, area) {
+  return store.isDm || area.created_by === store.me.member_id;
 }
