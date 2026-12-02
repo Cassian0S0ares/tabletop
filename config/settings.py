@@ -78,8 +78,9 @@ ASGI_APPLICATION = "config.asgi.application"
 
 # --- Banco de dados: PostgreSQL (Supabase) via DATABASE_URL; SQLite se ausente ---
 DATABASES = {
-    "default": dj_database_url.config(
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+    # "or": variável presente porém vazia (DATABASE_URL=) também cai no SQLite local.
+    "default": dj_database_url.parse(
+        os.environ.get("DATABASE_URL") or f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
         conn_max_age=60,
         conn_health_checks=True,
     )

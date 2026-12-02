@@ -15,7 +15,19 @@ sincronização em tempo real entre mestre e jogadores. Especificação completa
 | 4 | Áreas de efeito | a fazer |
 | 5 | Acabamento e entrega | a fazer |
 
-## Como rodar (Windows, PowerShell)
+## Como rodar (atalho)
+
+```powershell
+run.bat            # Windows (duplo clique também funciona)
+./run.sh           # Linux, macOS ou Git Bash
+./run.sh 9000      # outra porta (o padrão é 8000)
+```
+
+Na primeira vez o script cria o `.venv`, instala as dependências, cria o `.env` (com SQLite local,
+sem precisar do Supabase) e aplica as migrações. Depois é só rodar de novo. Acesse
+`http://localhost:8000/`.
+
+## Como rodar (passo a passo, Windows PowerShell)
 
 ```powershell
 python -m venv .venv
