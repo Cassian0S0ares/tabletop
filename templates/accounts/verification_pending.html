@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Confirme seu e-mail</h1>
 <div class="card">
-  <p>Enviamos um link de confirmação para <strong>{{ user.email }}</strong>. Clique nele para liberar a criação e a entrada em mesas.</p>
+  <p>Para criar ou entrar em mesas, confirme o e-mail <strong>{{ user.email }}</strong> pelo link que enviamos para ele. Não chegou? Use o botão abaixo para enviar de novo (confira também a caixa de spam).</p>
   <form method="post" action="{% url 'accounts:resend-verification' %}">{% csrf_token %}
     <button class="btn" type="submit">Reenviar link</button>
   </form>
