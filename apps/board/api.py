@@ -153,6 +153,17 @@ def item_detail(request, member, item_id):
 
 
 @api_view("POST")
+def item_adjust(request, member, item_id):
+    data = body(request)
+    item, seq = items.adjust_item(
+        member, item_id, data.get("base_version"), data.get("changes") or {}
+    )
+    response = _item_response(item, seq, member)
+    response["map"] = serialize_map(item.map)
+    return response
+
+
+@api_view("POST")
 def item_move(request, member, item_id):
     data = body(request)
     item, seq = items.move_item(

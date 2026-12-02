@@ -16,6 +16,7 @@ urlpatterns = [
     path(f"{T}/api/mapas/<uuid:map_id>/ativar/", api.map_activate, name="api-map-activate"),
     path(f"{T}/api/itens/", api.item_create, name="api-item-create"),
     path(f"{T}/api/itens/<uuid:item_id>/", api.item_detail, name="api-item-detail"),
+    path(f"{T}/api/itens/<uuid:item_id>/ajustar/", api.item_adjust, name="api-item-adjust"),
     path(f"{T}/api/itens/<uuid:item_id>/mover/", api.item_move, name="api-item-move"),
     path(f"{T}/api/itens/<uuid:item_id>/imagem/", api.item_set_image, name="api-item-image"),
 ]

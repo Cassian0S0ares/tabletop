@@ -43,6 +43,7 @@ def serialize_item(item: MapItem, member: TableMember, controller_ids: set | Non
         "version": item.version,
         # Conveniência para a interface; o servidor revalida em toda ação.
         "can_move": permissions.can_move_item(member, item, controller_ids),
+        "can_adjust": permissions.can_adjust_item(member, item),
         "can_set_image": permissions.can_set_item_image(member, item, controller_ids),
     }
     if member.is_dm:

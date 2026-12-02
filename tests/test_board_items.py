@@ -179,16 +179,13 @@ def test_dm_moves_anything_including_fractional(dm_member, mk_item):
     assert (float(moved.x), float(moved.y)) == (4.5, 6.25)
 
 
-def test_player_moves_only_controlled_token(dm_member, player_member, mk_item):
+def test_any_player_moves_any_visible_item(dm_member, player_member, mk_item):
     mine = mk_item(controller_ids=[player_member.pk])
     theirs = mk_item(name="Orc")
     moved, _ = items.move_item(player_member, mine.pk, 5, 5, 1)
     assert (moved.x, moved.y, moved.version) == (5, 5, 2)
-    with pytest.raises(BoardError) as exc:
-        items.move_item(player_member, theirs.pk, 5, 5, 1)
-    assert code_of(exc) == "forbidden"
-    theirs.refresh_from_db()
-    assert (theirs.x, theirs.y) == (2, 2)  # nada mudou
+    moved, _ = items.move_item(player_member, theirs.pk, 5, 5, 1)  # modelo de confiança
+    assert (moved.x, moved.y) == (5, 5)
 
 
 def test_player_moves_freely_but_stays_in_bounds(player_member, mk_item):
@@ -219,11 +216,11 @@ def test_hidden_item_looks_nonexistent_to_player(player_member, mk_item):
     assert code_of(exc) == "not_found"
 
 
-def test_revoking_control_blocks_the_next_move(dm_member, player_member, mk_item):
-    """Cenário C4: o controle é relido do banco a cada comando."""
-    mine = mk_item(controller_ids=[player_member.pk])
+def test_dm_lock_is_reread_on_the_next_move(dm_member, player_member, mk_item):
+    """Cenário C4: a trava é relida do banco a cada comando."""
+    mine = mk_item()
     items.move_item(player_member, mine.pk, 3, 3, 1)
-    items.update_item(dm_member, mine.pk, 2, {"controller_ids": []})
+    items.update_item(dm_member, mine.pk, 2, {"locked": True})
     with pytest.raises(BoardError) as exc:
         items.move_item(player_member, mine.pk, 4, 4, 3)
     assert code_of(exc) == "forbidden"
@@ -241,14 +238,58 @@ def test_stale_move_is_rejected_with_current_state(dm_member, player_member, mk_
     assert (mine.x, mine.y) == (8, 8)
 
 
-def test_player_never_moves_map_images(dm_member, player_member, asset):
+def test_player_can_move_map_images_too(dm_member, player_member, asset):
     img, _ = items.create_item(
         dm_member, {"kind": "map_image", "name": "Fundo", "w": 10, "h": 10, "asset_id": asset.pk}
     )
-    ItemControl.objects.create(item=img, member=player_member)  # mesmo com controle forçado
+    moved, _ = items.move_item(player_member, img.pk, 1, 1, 1)
+    assert (moved.x, moved.y) == (1, 1)
+
+
+# --- adjust_item: ajustes abertos a todos (tamanho, giro, camada, trava) ---------------------------
+
+
+def test_player_adjusts_size_rotation_layer_and_lock_of_any_item(player_member, mk_item):
+    obj = mk_item(name="Orc")
+    item, _ = items.adjust_item(player_member, obj.pk, 1, {"w": 2, "h": 2, "rotation": 90, "z": 3})
+    assert (item.w, item.rotation, item.z) == (2, 90, 3)
+    item, _ = items.adjust_item(player_member, obj.pk, item.version, {"locked": True})
+    assert item.locked
+
+
+def test_locked_item_only_accepts_unlock_from_players(dm_member, player_member, mk_item):
+    obj = mk_item(locked=True)
     with pytest.raises(BoardError) as exc:
-        items.move_item(player_member, img.pk, 1, 1, 1)
+        items.adjust_item(player_member, obj.pk, 1, {"z": 5})
     assert code_of(exc) == "forbidden"
+    item, _ = items.adjust_item(player_member, obj.pk, 1, {"locked": False})
+    assert item.locked is False
+
+
+def test_adjust_rejects_fields_only_the_dm_may_edit(player_member, mk_item):
+    obj = mk_item()
+    for field, value in [("name", "X"), ("visible_to_players", False), ("controller_ids", [])]:
+        with pytest.raises(BoardError) as exc:
+            items.adjust_item(player_member, obj.pk, 1, {field: value})
+        assert code_of(exc) == "invalid_value"
+
+
+def test_adjust_hidden_item_is_not_found_for_players(player_member, mk_item):
+    hidden = mk_item(visible_to_players=False)
+    with pytest.raises(BoardError) as exc:
+        items.adjust_item(player_member, hidden.pk, 1, {"z": 1})
+    assert code_of(exc) == "not_found"
+
+
+def test_rotation_swaps_the_bounding_box(dm_member, asset):
+    item, _ = _drop(dm_member, asset, w=20, h=10)  # 20x15: cabe
+    with pytest.raises(BoardError) as exc:
+        items.adjust_item(dm_member, item.pk, 1, {"rotation": 90})  # 10 de largura, 20 de altura
+    assert code_of(exc) == "out_of_bounds"
+    rotated, _ = items.adjust_item(dm_member, item.pk, 1, {"rotation": 90, "expand_map": True})
+    active = Map.objects.get(table=dm_member.table, is_active=True)
+    assert rotated.rotation == 90 and active.rows == 20
+    assert rotated.y == 5  # empurrado para dentro: a caixa girada começaria em y=-5
 
 
 def test_controllers_must_be_active_players_of_the_table(dm_member, mk_item, outsider):
@@ -340,7 +381,7 @@ def test_snapshot_does_not_leak_other_players_controllers(dm_member, player_memb
     item = mk_item(controller_ids=[other.pk])
     view = build_snapshot(player_member)
     entry = next(i for i in view["items"] if i["id"] == str(item.pk))
-    assert entry["controller_ids"] == [] and entry["can_move"] is False
+    assert entry["controller_ids"] == [] and entry["can_set_image"] is False
     assert str(other.pk) not in repr(view["items"])
 
 

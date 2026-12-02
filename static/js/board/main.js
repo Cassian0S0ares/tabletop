@@ -85,14 +85,12 @@ const actions = {
     }
   },
 
-  async commitResize(item, rect) {
-    const before = [item.x, item.y, item.w, item.h].map(Number);
-    if ([rect.x, rect.y, rect.w, rect.h].every((v, i) => v === before[i])) return;
-    const changes = { ...rect };
-    if (item.kind === "map_image") changes.expand_map = true; // o mapa cresce para caber a imagem
+  /** Ajuste aberto a todos (tamanho, giro, camada, trava). Em falha, traz o estado do servidor. */
+  async adjust(item, changes) {
+    if (item.kind === "map_image") changes = { ...changes, expand_map: true }; // o mapa cresce se precisar
     store.pending.add(item.id);
     try {
-      const result = await api.updateItem(item.id, item.version, changes);
+      const result = await api.adjustItem(item.id, item.version, changes);
       store.upsertItem(result.item);
       if (result.map) syncMap(result.map);
       store.seq = result.seq;
@@ -104,6 +102,14 @@ const actions = {
       store.changed("data");
     }
   },
+
+  async commitResize(item, rect) {
+    const before = [item.x, item.y, item.w, item.h].map(Number);
+    if ([rect.x, rect.y, rect.w, rect.h].every((v, i) => v === before[i])) return;
+    await actions.adjust(item, { ...rect });
+  },
+
+  commitRotate: (item, rotation) => actions.adjust(item, { rotation }),
 
   /** Arquivo solto no tabuleiro (ou enviado pelo botão). Sem (wx, wy), nunca cai sobre um item. */
   async dropFile(file, wx = null, wy = null) {
@@ -210,17 +216,21 @@ const actions = {
     store.changed("data");
   },
 
-  async toggleLock(item) {
-    await actions.saveItem(item, { ...item, controller_ids: item.controller_ids, locked: !item.locked });
+  toggleLock: (item) => actions.adjust(item, { locked: !item.locked }),
+
+  /** Posição do item na pilha do seu tipo: { index, last } (0 = mais baixo). */
+  layerInfo(item) {
+    const same = store.sortedItems().filter((i) => i.kind === item.kind);
+    return { same, index: same.indexOf(item), last: same.length - 1 };
   },
 
   /** Sobe (+1) ou desce (-1) um passo na ordem de desenho entre itens do mesmo tipo. */
   async moveLayer(item, direction) {
-    const same = store.sortedItems().filter((i) => i.kind === item.kind);
-    const neighbor = same[same.indexOf(item) + direction];
-    if (!neighbor) return toast(direction > 0 ? "Já está na camada mais alta." : "Já está na camada mais baixa.");
+    const { same, index } = actions.layerInfo(item);
+    const neighbor = same[index + direction];
+    if (!neighbor) return;
     const z = direction > 0 ? Math.max(item.z, neighbor.z) + 1 : Math.min(item.z, neighbor.z) - 1;
-    await actions.saveItem(item, { ...item, controller_ids: item.controller_ids, z });
+    await actions.adjust(item, { z });
   },
 
   async deleteItem(id) {
@@ -326,21 +336,28 @@ function closeMenu() {
 canvas.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   closeMenu();
-  if (!store.isDm) return;
   const r = canvas.getBoundingClientRect();
   const [wx, wy] = renderer.toWorld(e.clientX - r.left, e.clientY - r.top);
   const item = renderer.hitTest(wx, wy, true);
-  if (!item) return;
+  if (!item || !item.can_adjust) return;
   actions.select(item.id);
-  const entry = (label, fn) =>
-    h("button", { class: "ctx-item", type: "button", role: "menuitem", onclick: () => { closeMenu(); fn(); } }, label);
+  const { index, last } = actions.layerInfo(item);
+  const blocked = item.locked && !store.isDm; // travado: só dá para destravar
+  const entry = (label, fn, disabled = false) =>
+    h("button", { class: "ctx-item", type: "button", role: "menuitem", disabled, onclick: () => { closeMenu(); fn(); } }, label);
   menuEl = h(
     "div",
     { class: "ctx-menu", role: "menu" },
     h("div", { class: "ctx-title" }, item.name),
     entry(item.locked ? "🔓 Destravar" : "🔒 Travar", () => actions.toggleLock(item)),
-    entry("⬆ Subir camada", () => actions.moveLayer(item, 1)),
-    entry("⬇ Descer camada", () => actions.moveLayer(item, -1)),
+    entry("⬆ Subir camada", () => actions.moveLayer(item, 1), blocked || index >= last),
+    entry("⬇ Descer camada", () => actions.moveLayer(item, -1), blocked || index <= 0),
+    entry("↻ Girar 90°", () => actions.commitRotate(item, (item.rotation + 90) % 360), blocked),
+    item.kind === "map_image" &&
+      entry(store.editBackground ? "✋ Parar de editar o fundo" : "✋ Editar o fundo (mover e redimensionar)", () => {
+        store.editBackground = !store.editBackground;
+        store.changed("data");
+      }),
   );
   document.body.append(menuEl);
   const { width, height } = menuEl.getBoundingClientRect();

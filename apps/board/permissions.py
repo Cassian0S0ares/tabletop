@@ -27,17 +27,18 @@ def can_view_item(member: TableMember, item: MapItem) -> bool:
     return _active(member) and (member.is_dm or item.visible_to_players)
 
 
+def can_adjust_item(member: TableMember, item: MapItem) -> bool:
+    """Modelo de confiança da mesa: qualquer participante ativo pode mover, redimensionar,
+    girar, trocar de camada e travar/destravar qualquer item que enxerga. Criar, excluir e
+    editar nome/imagem/visibilidade/controle continua sendo só do mestre."""
+    return can_view_item(member, item)
+
+
 def can_move_item(member: TableMember, item: MapItem, controller_ids: set | None = None) -> bool:
-    if not _active(member):
+    """Mover/redimensionar/girar. Item travado só o mestre mexe (qualquer um pode destravar)."""
+    if not can_adjust_item(member, item):
         return False
-    if member.is_dm:
-        return True
-    return (
-        item.kind != MapItem.Kind.MAP_IMAGE
-        and item.visible_to_players
-        and not item.locked
-        and controls_item(member, item, controller_ids)
-    )
+    return member.is_dm or not item.locked
 
 
 def can_set_item_image(

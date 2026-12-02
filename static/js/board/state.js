@@ -5,6 +5,14 @@ export const SCALE_MIN = 8; // pixels por quadrado
 export const SCALE_MAX = 140;
 export const KIND_ORDER = { map_image: 0, object: 1, token: 2 };
 
+/** Caixa que o item ocupa na tela: em 90°/270° largura e altura se trocam em torno do centro. */
+export function visualRect(item) {
+  const swap = item.rotation === 90 || item.rotation === 270;
+  const w = swap ? item.h : item.w;
+  const h = swap ? item.w : item.h;
+  return { x: item.x + (item.w - w) / 2, y: item.y + (item.h - h) / 2, w, h };
+}
+
 export function createStore(snapshot) {
   const listeners = new Set();
   const store = {
@@ -22,7 +30,9 @@ export function createStore(snapshot) {
     editBackground: false, // permite arrastar imagens de fundo (só mestre)
     freeMove: false, // mestre: movimento sem encaixar na grade
     drag: null, // { id, x, y, tx, ty } enquanto arrasta
-    resize: null, // { id, rect: {x, y, w, h} } enquanto redimensiona
+    resize: null, // { id, rect: {x, y, w, h} ou {rotation} } prévia de redimensionar/girar
+    hoverRotate: null, // canto sob o mouse onde aparece o ícone de girar
+    touchMode: false, // último ponteiro foi toque: mostra os ícones de girar sempre
     pxPerSquare: snapshot.config?.px_per_square || 70,
     pending: new Set(), // itens com movimento aguardando o servidor
 

@@ -68,6 +68,18 @@ def _is_integer(value: Decimal) -> bool:
     return value == value.to_integral_value()
 
 
+def visual_box(item: MapItem) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+    """Caixa que o item ocupa de fato (esquerda, topo, largura, altura): em 90°/270° a largura
+    e a altura se trocam, girando em torno do centro."""
+    if item.rotation in (90, 270):
+        width, height = item.h, item.w
+    else:
+        width, height = item.w, item.h
+    left = item.x + (item.w - width) / 2
+    top = item.y + (item.h - height) / 2
+    return left, top, width, height
+
+
 def _validate_geometry(item: MapItem, active_map: Map, *, free: bool) -> None:
     """Tamanho por tipo e limites do mapa. `free`: posição fracionária permitida (mestre)."""
     if item.kind == MapItem.Kind.TOKEN:
@@ -78,12 +90,8 @@ def _validate_geometry(item: MapItem, active_map: Map, *, free: bool) -> None:
     else:
         if not (0 < item.w <= MAX_OBJECT_SIZE and 0 < item.h <= MAX_OBJECT_SIZE):
             raise BoardError("invalid_size", "Tamanho inválido (até 100 quadrados por lado).")
-    if (
-        item.x < 0
-        or item.y < 0
-        or item.x + item.w > active_map.cols
-        or (item.y + item.h > active_map.rows)
-    ):
+    left, top, width, height = visual_box(item)
+    if left < 0 or top < 0 or left + width > active_map.cols or top + height > active_map.rows:
         raise BoardError("out_of_bounds", "O item ficaria fora do mapa.")
 
 
@@ -165,8 +173,14 @@ def _fit_map_image(item: MapItem, active_map: Map) -> None:
         factor = Decimal(MAX_MAP_SIDE) / biggest
         item.w = (item.w * factor).quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
         item.h = (item.h * factor).quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
-    need_cols = min(MAX_MAP_SIDE, math.ceil(item.x + item.w))
-    need_rows = min(MAX_MAP_SIDE, math.ceil(item.y + item.h))
+    left, top, width, height = visual_box(item)
+    if left < 0:  # girou e passou da borda: empurra para dentro
+        item.x -= left
+    if top < 0:
+        item.y -= top
+    left, top, width, height = visual_box(item)
+    need_cols = min(MAX_MAP_SIDE, math.ceil(left + width))
+    need_rows = min(MAX_MAP_SIDE, math.ceil(top + height))
     if need_cols > active_map.cols or need_rows > active_map.rows:
         active_map.cols = max(active_map.cols, need_cols)
         active_map.rows = max(active_map.rows, need_rows)
@@ -219,6 +233,55 @@ def create_item(member: TableMember, data: dict) -> tuple[MapItem, int]:
     return item, bump_seq(member.table_id)
 
 
+def _apply_geometry(item: MapItem, changes: dict) -> None:
+    for field in ("x", "y", "w", "h"):
+        if field in changes:
+            setattr(item, field, _dec(changes[field], field))
+    if item.kind == MapItem.Kind.TOKEN and ("w" in changes) != ("h" in changes):
+        # Token é sempre quadrado: aceita só um dos lados e copia para o outro.
+        if "w" in changes:
+            item.h = item.w
+        else:
+            item.w = item.h
+    if "rotation" in changes:
+        item.rotation = _clean_rotation(changes["rotation"])
+    if "z" in changes:
+        try:
+            item.z = int(changes["z"])
+        except (TypeError, ValueError):
+            raise BoardError("invalid_value", "Camada inválida.") from None
+
+
+ADJUSTABLE_FIELDS = {"x", "y", "w", "h", "rotation", "z", "locked"}
+
+
+@transaction.atomic
+def adjust_item(member: TableMember, item_id, base_version, changes: dict) -> tuple[MapItem, int]:
+    """Ajustes que qualquer participante pode fazer (posição, tamanho, giro, camada, trava)."""
+    lock_table(member.table_id)
+    item = _load(member, item_id)
+    if not permissions.can_adjust_item(member, item):
+        raise BoardError("forbidden", "Você não pode alterar este item.")
+    changes = dict(changes)
+    expand_map = bool(changes.pop("expand_map", False))
+    unknown = set(changes) - ADJUSTABLE_FIELDS
+    if unknown:
+        raise BoardError("invalid_value", f"Campo não ajustável: {', '.join(sorted(unknown))}.")
+    if not changes:
+        raise BoardError("invalid_value", "Nada para alterar.")
+    # Item travado: só dá para destravar (trava é do mestre, mas qualquer um solta)
+    if not member.is_dm and item.locked and set(changes) != {"locked"}:
+        raise BoardError("forbidden", "Item travado. Destrave-o primeiro.")
+    _check_version(item, member, base_version)
+    _apply_geometry(item, changes)
+    if "locked" in changes:
+        item.locked = bool(changes["locked"])
+    if expand_map and item.kind == MapItem.Kind.MAP_IMAGE:
+        _fit_map_image(item, item.map)
+    _validate_geometry(item, item.map, free=True)
+    return _save(item, member)
+
+
 @transaction.atomic
 def update_item(member: TableMember, item_id, base_version, changes: dict) -> tuple[MapItem, int]:
     _require_dm(member)
@@ -233,19 +296,7 @@ def update_item(member: TableMember, item_id, base_version, changes: dict) -> tu
 
     if "name" in changes:
         item.name = _clean_name(changes["name"])
-    for field in ("x", "y", "w", "h"):
-        if field in changes:
-            setattr(item, field, _dec(changes[field], field))
-    if item.kind == MapItem.Kind.TOKEN and ("w" in changes) != ("h" in changes):
-        # Token é sempre quadrado: aceita só um dos lados e copia para o outro.
-        if "w" in changes:
-            item.h = item.w
-        else:
-            item.w = item.h
-    if "rotation" in changes:
-        item.rotation = _clean_rotation(changes["rotation"])
-    if "z" in changes:
-        item.z = int(changes["z"])
+    _apply_geometry(item, changes)
     if "color" in changes:
         item.color = _clean_color(changes["color"])
     if "visible_to_players" in changes:

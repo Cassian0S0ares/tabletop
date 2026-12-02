@@ -4,6 +4,8 @@
 //  - 2 dedos: pinça (zoom) e deslocamento
 //  - no toque, o token fica ACIMA do dedo para não ser coberto por ele
 
+import { visualRect } from "./state.js";
+
 const DRAG_THRESHOLD = 6; // px
 const TOUCH_LIFT = 1.0; // quadrados acima do dedo
 
@@ -21,21 +23,27 @@ export function attachInput(canvas, store, renderer, actions) {
     // Movimento livre para todos: fica exatamente onde foi solto (precisão de 0,01 quadrado)
     let nx = Math.round(x * 100) / 100;
     let ny = Math.round(y * 100) / 100;
-    nx = Math.min(Math.max(nx, 0), cols - item.w);
-    ny = Math.min(Math.max(ny, 0), rows - item.h);
+    // Limites pela caixa visual (itens girados em 90°/270° ocupam largura e altura trocadas)
+    const vis = visualRect({ ...item, x: 0, y: 0 });
+    const offX = -vis.x; // quanto a caixa visual recua em relação ao canto (x, y) do item
+    const offY = -vis.y;
+    nx = Math.min(Math.max(nx, offX), cols - vis.w + offX);
+    ny = Math.min(Math.max(ny, offY), rows - vis.h + offY);
     return [nx, ny];
   }
 
-  /** Novo retângulo ao arrastar uma alça: o canto oposto fica fixo. */
+  /** Novo retângulo ao arrastar uma alça (canto oposto fixo). Calcula na caixa VISUAL e
+   *  devolve x, y, w, h do item (convertendo de volta quando está girado 90°/270°). */
   function resizedRect(item, corner, wx, wy, shift) {
     const { cols, rows } = store.map;
-    const o = gesture.orig;
+    const o = gesture.orig; // caixa visual original
     const left = corner.includes("w");
     const top = corner.includes("n");
     const ax = left ? o.x + o.w : o.x; // âncora (canto oposto)
     const ay = top ? o.y + o.h : o.y;
     const step = item.kind === "map_image" ? (store.freeMove ? 0.01 : 0.25) : 1;
     const snap = (v) => Math.max(step, Math.round(v / step) * step);
+    const aspect = o.w / o.h;
     let w = snap(Math.abs(wx - ax));
     let h = snap(Math.abs(wy - ay));
 
@@ -43,7 +51,6 @@ export function attachInput(canvas, store, renderer, actions) {
       const size = Math.min(4, Math.max(1, Math.round(Math.max(Math.abs(wx - ax), Math.abs(wy - ay)))));
       w = h = size;
     } else if (item.kind === "map_image" && !shift) {
-      const aspect = o.w / o.h;
       if (Math.abs(wx - ax) / o.w >= Math.abs(wy - ay) / o.h) h = w / aspect;
       else w = h * aspect;
     }
@@ -61,16 +68,20 @@ export function attachInput(canvas, store, renderer, actions) {
         y = top ? ay - h : ay;
       }
     } else {
-      const aspect = o.w / o.h;
       if (x < 0) { w += x; if (!shift) h = w / aspect; x = 0; }
       if (y < 0) { h += y; if (!shift) w = h * aspect; y = 0; }
     }
+    w = Math.max(w, 0.25);
+    h = Math.max(h, 0.25);
+    const swap = item.rotation === 90 || item.rotation === 270;
+    const sw = swap ? h : w; // largura/altura guardadas no item
+    const sh = swap ? w : h;
     const r2 = (v) => Math.round(v * 100) / 100;
-    return { x: r2(x), y: r2(y), w: r2(Math.max(w, 0.25)), h: r2(Math.max(h, 0.25)) };
+    return { x: r2(x + (w - sw) / 2), y: r2(y + (h - sh) / 2), w: r2(sw), h: r2(sh) };
   }
 
   function cancelDrag() {
-    if (gesture?.type === "resize") {
+    if (gesture?.type === "resize" || gesture?.type === "rotate") {
       store.resize = null;
       store.changed("view");
     }
@@ -83,6 +94,11 @@ export function attachInput(canvas, store, renderer, actions) {
   }
 
   canvas.addEventListener("pointerdown", (e) => {
+    const touch = e.pointerType === "touch";
+    if (store.touchMode !== touch) {
+      store.touchMode = touch;
+      store.changed("view");
+    }
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, local(e));
     if (pointers.size === 2) {
@@ -97,14 +113,22 @@ export function attachInput(canvas, store, renderer, actions) {
     const corner = renderer.handleAt(p.x, p.y);
     if (corner) {
       const it = store.selected();
-      gesture = { type: "resize", corner, id: it.id, orig: { x: it.x, y: it.y, w: it.w, h: it.h } };
+      gesture = { type: "resize", corner, id: it.id, orig: visualRect(it) };
+      return;
+    }
+    if (renderer.rotateAt(p.x, p.y)) {
+      const it = store.selected();
+      const [wx0, wy0] = renderer.toWorld(p.x, p.y);
+      const cx = it.x + it.w / 2;
+      const cy = it.y + it.h / 2;
+      gesture = { type: "rotate", id: it.id, sx: p.x, sy: p.y, a0: Math.atan2(wy0 - cy, wx0 - cx), cx, cy, from: it.rotation, moved: false };
       return;
     }
     const [wx, wy] = renderer.toWorld(p.x, p.y);
     const hit = renderer.hitTest(wx, wy);
     store.selectedId = hit ? hit.id : null;
     store.changed("data");
-    const movable = hit && hit.can_move && !store.pending.has(hit.id) && (hit.kind !== "map_image" || store.isDm);
+    const movable = hit && hit.can_move && !store.pending.has(hit.id);
     if (movable) {
       gesture = { type: "press", id: hit.id, sx: p.x, sy: p.y, ox: hit.x, oy: hit.y, touch: e.pointerType === "touch" };
     } else {
@@ -116,9 +140,15 @@ export function attachInput(canvas, store, renderer, actions) {
   canvas.addEventListener("pointermove", (e) => {
     if (!pointers.has(e.pointerId)) {
       if (e.pointerType === "mouse") {
+        if (store.touchMode) store.touchMode = false;
         const q = local(e);
         const c = renderer.handleAt(q.x, q.y);
-        canvas.style.cursor = c ? (c === "nw" || c === "se" ? "nwse-resize" : "nesw-resize") : "";
+        const rot = c ? null : renderer.rotateAt(q.x, q.y);
+        canvas.style.cursor = c ? (c === "nw" || c === "se" ? "nwse-resize" : "nesw-resize") : rot ? "grab" : "";
+        if (store.hoverRotate !== rot) {
+          store.hoverRotate = rot;
+          store.changed("view");
+        }
       }
       return;
     }
@@ -126,6 +156,18 @@ export function attachInput(canvas, store, renderer, actions) {
     pointers.set(e.pointerId, p);
     if (!gesture) return;
 
+    if (gesture.type === "rotate") {
+      const item = store.items.get(gesture.id);
+      if (!item) return cancelDrag();
+      if (Math.hypot(p.x - gesture.sx, p.y - gesture.sy) >= DRAG_THRESHOLD) gesture.moved = true;
+      if (!gesture.moved) return;
+      const [wx, wy] = renderer.toWorld(p.x, p.y);
+      const delta = ((Math.atan2(wy - gesture.cy, wx - gesture.cx) - gesture.a0) * 180) / Math.PI;
+      const rotation = (((gesture.from + Math.round(delta / 90) * 90) % 360) + 360) % 360; // passos de 90°
+      store.resize = { id: item.id, rect: { rotation } };
+      store.changed("view");
+      return;
+    }
     if (gesture.type === "resize") {
       const item = store.items.get(gesture.id);
       if (!item) return cancelDrag();
@@ -178,6 +220,20 @@ export function attachInput(canvas, store, renderer, actions) {
   function end(e) {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
+    if (gesture?.type === "rotate") {
+      const item = store.items.get(gesture.id);
+      const preview = store.resize;
+      const { moved, from } = gesture;
+      store.resize = null;
+      gesture = null;
+      store.changed("view");
+      if (item && e.type === "pointerup") {
+        // Toque/clique sem arrastar: gira 90° no sentido horário
+        const rotation = moved ? preview?.rect.rotation : (from + 90) % 360;
+        if (rotation !== undefined && rotation !== from) actions.commitRotate(item, rotation);
+      }
+      return;
+    }
     if (gesture?.type === "resize") {
       const item = store.items.get(gesture.id);
       const target = store.resize;

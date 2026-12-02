@@ -1,7 +1,7 @@
 // Desenho do mapa em Canvas 2D. Unidade do mundo = 1 quadrado (1,5 m); origem no canto
 // superior esquerdo do mapa, x para a direita, y para baixo (como na especificação, §3.7.3).
 
-import { KIND_ORDER, SCALE_MAX, SCALE_MIN } from "./state.js";
+import { KIND_ORDER, SCALE_MAX, SCALE_MIN, visualRect } from "./state.js";
 
 const PALETTE = ["#c0392b", "#d35400", "#b7950b", "#1e8449", "#117a8b", "#2e5fb7", "#7d3c98", "#a04668"];
 
@@ -101,7 +101,7 @@ export function createRenderer(canvas, store) {
   function hitTest(wx, wy, includeBackground = false) {
     const list = store.sortedItems().reverse(); // de cima para baixo
     for (const item of list) {
-      if (item.kind === "map_image" && !includeBackground && !(store.isDm && store.editBackground)) continue;
+      if (item.kind === "map_image" && !includeBackground && !store.editBackground) continue;
       const [hw, hh] = halfExtents(item);
       const cx = item.x + item.w / 2;
       const cy = item.y + item.h / 2;
@@ -120,14 +120,61 @@ export function createRenderer(canvas, store) {
     return r && r.id === item.id ? { ...item, ...r.rect } : item;
   }
 
+  /** Alças de tamanho e de giro: qualquer participante, exceto em item travado (só o mestre). */
   function canResize(item) {
-    if (!store.isDm || !item || item.locked) return false;
-    if (item.rotation === 90 || item.rotation === 270) return false;
+    if (!item || !item.can_adjust) return false;
+    if (item.locked && !store.isDm) return false;
     return item.kind !== "map_image" || store.editBackground;
   }
 
   function corners(item) {
-    return { nw: [item.x, item.y], ne: [item.x + item.w, item.y], sw: [item.x, item.y + item.h], se: [item.x + item.w, item.y + item.h] };
+    const v = visualRect(item);
+    return { nw: [v.x, v.y], ne: [v.x + v.w, v.y], sw: [v.x, v.y + v.h], se: [v.x + v.w, v.y + v.h] };
+  }
+
+  const OUTWARD = { nw: [-1, -1], ne: [1, -1], sw: [-1, 1], se: [1, 1] };
+  const ROTATE_REACH = 44; // px além do canto, na diagonal, onde o giro fica disponível
+
+  /** Canto cuja diagonal externa está sob o ponto (px de tela): zona de girar. */
+  function rotateAt(px, py) {
+    const sel = store.selected();
+    if (!canResize(sel)) return null;
+    const v = view();
+    for (const [name, [cx, cy]] of Object.entries(corners(eff(sel)))) {
+      const [ox, oy] = OUTWARD[name];
+      const dx = (px - (v.ox + cx * v.scale)) * ox;
+      const dy = (py - (v.oy + cy * v.scale)) * oy;
+      if (dx >= 0 && dy >= 0 && dx <= ROTATE_REACH && dy <= ROTATE_REACH) return name;
+    }
+    return null;
+  }
+
+  function drawRotateIcons(item) {
+    const names = store.touchMode ? Object.keys(OUTWARD) : store.hoverRotate ? [store.hoverRotate] : [];
+    if (!names.length) return;
+    const v = view();
+    const all = corners(item);
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const name of names) {
+      const [cx, cy] = all[name];
+      const [ox, oy] = OUTWARD[name];
+      const sx = v.ox + cx * v.scale + ox * 22;
+      const sy = v.oy + cy * v.scale + oy * 22;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 13, 0, Math.PI * 2);
+      ctx.fillStyle = "#7c5cff";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+      ctx.fillStyle = "#fff";
+      ctx.font = "600 16px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("↻", sx, sy + 1);
+    }
+    ctx.restore();
   }
 
   /** Qual alça do item selecionado está sob o ponto (px de tela), ou null. */
@@ -207,6 +254,9 @@ export function createRenderer(canvas, store) {
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.clip();
     if (img) {
+      ctx.translate(cx, cy);
+      ctx.rotate((item.rotation * Math.PI) / 180);
+      ctx.translate(-cx, -cy);
       // "cover": preenche o círculo sem distorcer
       const side = Math.min(img.naturalWidth, img.naturalHeight);
       const sx = (img.naturalWidth - side) / 2;
@@ -290,11 +340,14 @@ export function createRenderer(canvas, store) {
       ctx.strokeRect(x + sel.w / 2 - hw, y + sel.h / 2 - hh, hw * 2, hh * 2);
       ctx.setLineDash([]);
     }
-    if (sel && canResize(sel)) drawHandles(sel);
+    if (sel && canResize(sel)) {
+      drawHandles(sel);
+      drawRotateIcons(sel);
+    }
   }
 
   store.subscribe(request);
-  return { request, resize, fit, zoomAt, centerOn, viewCenterWorld, hitTest, toWorld, clampScale, handleAt, canResize };
+  return { request, resize, fit, zoomAt, centerOn, viewCenterWorld, hitTest, toWorld, clampScale, handleAt, rotateAt, canResize };
 }
 
 export { KIND_ORDER };

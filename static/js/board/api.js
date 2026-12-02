@@ -45,6 +45,8 @@ export function createApi(base, csrf) {
     createItem: (payload) => request("POST", "itens/", { json: payload }),
     updateItem: (id, base_version, changes) =>
       request("PATCH", `itens/${id}/`, { json: { base_version, changes } }),
+    adjustItem: (id, base_version, changes) =>
+      request("POST", `itens/${id}/ajustar/`, { json: { base_version, changes } }),
     deleteItem: (id) => request("DELETE", `itens/${id}/`),
     moveItem: (id, x, y, base_version) =>
       request("POST", `itens/${id}/mover/`, { json: { x, y, base_version } }),

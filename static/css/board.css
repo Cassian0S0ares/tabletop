@@ -63,3 +63,4 @@ html, body.board-body { height: 100%; overflow: hidden; overscroll-behavior: non
 .ctx-item { display: block; width: 100%; padding: 9px 10px; text-align: left; background: none;
   border: 0; border-radius: 6px; color: var(--text); font: inherit; cursor: pointer; }
 .ctx-item:hover, .ctx-item:focus-visible { background: var(--line); outline: none; }
+.ctx-item:disabled { opacity: .4; cursor: default; background: none; }

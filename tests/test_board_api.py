@@ -85,7 +85,7 @@ def test_player_moves_own_token_via_api(client, login, player_user, ids):
     assert body["item"]["x"] == 7 and body["item"]["version"] == 2 and body["seq"] >= 1
 
 
-def test_player_cannot_move_foreign_token_via_api(client, login, player_user, ids):
+def test_player_can_move_foreign_token_via_api_unless_locked(client, login, player_user, ids):
     login(player_user)
     resp = post(
         client,
@@ -94,8 +94,16 @@ def test_player_cannot_move_foreign_token_via_api(client, login, player_user, id
         ids["other"],
         data={"x": 1, "y": 1, "base_version": 1},
     )
+    assert resp.status_code == 200 and MapItem.objects.get(pk=ids["other"]).x == 1
+    MapItem.objects.filter(pk=ids["other"]).update(locked=True)
+    resp = post(
+        client,
+        "board:api-item-move",
+        ids["table"],
+        ids["other"],
+        data={"x": 2, "y": 2, "base_version": 2},
+    )
     assert resp.status_code == 403 and resp.json()["error"]["code"] == "forbidden"
-    assert MapItem.objects.get(pk=ids["other"]).x == 6
 
 
 def test_stale_move_returns_409_with_current_item(client, login, dm_user, player_user, ids):
