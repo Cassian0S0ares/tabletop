@@ -209,6 +209,33 @@ export function createPanel(root, store, actions) {
 
   // --- Áreas e atingidos (RF-065) ----------------------------------------------------------
 
+  /** Atingidos; o mestre exclui/inclui à mão e o que foi ajustado aparece como "manual". */
+  function affectedList(a, count) {
+    const manual = a.manual || { add: [], remove: [] };
+    const name = (id) => store.items.get(id)?.name;
+    const canAdjust = store.isDm && a.status === "active";
+    const chips = (a.affected_token_ids || []).filter(name).map((id) =>
+      h("span", { class: `hit-chip${manual.add.includes(id) ? " is-manual" : ""}` },
+        name(id),
+        manual.add.includes(id) && h("small", {}, " manual"),
+        canAdjust && h("button", { type: "button", "aria-label": `Tirar ${name(id)} dos atingidos`, title: "Tirar dos atingidos", onClick: () => actions.overrideArea(a.id, id, manual.add.includes(id) ? null : false) }, "✕")));
+    const removed = manual.remove.filter(name).map((id) =>
+      h("span", { class: "hit-chip is-removed" },
+        h("s", {}, name(id)), h("small", {}, " manual"),
+        canAdjust && h("button", { type: "button", "aria-label": `Devolver ${name(id)} à regra`, title: "Devolver à regra", onClick: () => actions.overrideArea(a.id, id, null) }, "↺")));
+    const others = canAdjust
+      ? store.sortedItems().filter((i) => i.kind === "token" && !a.affected_token_ids.includes(i.id) && !manual.remove.includes(i.id))
+      : [];
+    return h("div", { class: "hits" },
+      h("strong", { class: "small" }, `Atingidos (${count})`),
+      h("div", { class: "hit-chips" }, chips.length || removed.length ? [...chips, ...removed] : h("span", { class: "muted small" }, "nenhum")),
+      others.length > 0 && h("select", {
+        class: "hit-add",
+        "aria-label": "Incluir token nos atingidos",
+        onChange: (e) => e.target.value && actions.overrideArea(a.id, e.target.value, true),
+      }, h("option", { value: "" }, "+ Incluir token…"), others.map((t) => h("option", { value: t.id }, t.name))));
+  }
+
   function areasSection() {
     const list = [...store.areas.values()].filter((a) => remaining(a, store.clockOffset) !== 0);
     const tokenName = (id) => store.items.get(id)?.name;
@@ -224,8 +251,8 @@ export function createPanel(root, store, actions) {
             h("span", { class: "swatch-dot", style: `background:${a.color}` }),
             h("strong", { class: "grow" }, a.label || SHAPE_LABEL[a.shape]),
             h("span", { class: "muted small" }, status)),
-          h("p", { class: "muted small" }, `${SHAPE_LABEL[a.shape]} · ${describeSize(a)} · por ${store.memberName(a.created_by)}`),
-          h("p", { class: "small" }, h("strong", {}, `Atingidos (${names.length}): `), names.length ? names.join(", ") : "nenhum"),
+          h("p", { class: "muted small" }, `${SHAPE_LABEL[a.shape]} · ${describeSize(a)}${a.cover_mode === "any_part" ? " · qualquer parte" : ""} · por ${store.memberName(a.created_by)}`),
+          affectedList(a, names.length),
           h("div", { class: "row" },
             h("button", { class: "btn btn-ghost btn-sm", type: "button", onClick: () => actions.centerArea(a) }, "Ver"),
             canEditArea(store, a) && a.status === "active" && h("button", { class: "btn btn-ghost btn-sm", type: "button", onClick: () => actions.recalcArea(a.id) }, "Recalcular"),

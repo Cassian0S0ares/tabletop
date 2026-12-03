@@ -475,6 +475,17 @@ const actions = {
     }
   },
 
+  /** Mestre inclui (true), exclui (false) ou devolve à regra (null) um token (RF-064). */
+  async overrideArea(id, tokenId, hit) {
+    try {
+      const result = await live.command("area.override", { area_id: id, token_id: tokenId, hit });
+      store.areas.set(id, result.area);
+      store.changed("data");
+    } catch (error) {
+      toast(describe(error), true);
+    }
+  },
+
   async recalcArea(id) {
     try {
       const result = await live.command("area.recalculate", { area_id: id });
@@ -497,7 +508,7 @@ const actions = {
 // Sem conexão, nada é alterado: o servidor é a fonte da verdade e não há fila offline (§7.4).
 const WRITES = ["adjust", "commitResize", "commitRotate", "dropFile", "uploadAsset", "deleteAsset", "createItem",
   "saveItem", "toggleLock", "moveLayer", "deleteItem", "duplicateItem", "setImage", "createMap", "updateMap", "activateMap", "deleteMap",
-  "openAreaTool", "removeArea", "recalcArea"];
+  "openAreaTool", "removeArea", "recalcArea", "overrideArea"];
 for (const name of WRITES) {
   const fn = actions[name];
   actions[name] = (...args) => {

@@ -48,14 +48,55 @@ export function contains(area, px, py) {
   return Math.abs(s) <= half + EPS;
 }
 
-/** Quadrados cujo centro está dentro (para sombrear a grade). */
+export const COVER_MODES = [
+  ["center", "Centro do quadrado"],
+  ["any_part", "Qualquer parte"],
+];
+
+function polygon(area) {
+  const { x: ox, y: oy } = area.origin;
+  const rad = (area.direction_deg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const at = (t, s) => [ox + t * cos - s * sin, oy + t * sin + s * cos];
+  if (area.shape === "cone") return [at(0, 0), at(area.size, -area.size / 2), at(area.size, area.size / 2)];
+  const half = area.shape === "line" ? (area.width || 1) / 2 : area.size / 2;
+  return [at(0, -half), at(area.size, -half), at(area.size, half), at(0, half)];
+}
+
+/** A forma se sobrepõe (com área positiva) ao retângulo? Igual a geometry.overlaps_rect. */
+export function overlapsRect(area, x0, y0, x1, y1) {
+  const { x: ox, y: oy } = area.origin;
+  if (area.shape === "sphere" || area.shape === "cylinder") {
+    const nx = Math.min(Math.max(ox, x0), x1);
+    const ny = Math.min(Math.max(oy, y0), y1);
+    return (nx - ox) ** 2 + (ny - oy) ** 2 < area.size ** 2 - EPS;
+  }
+  const poly = polygon(area);
+  const rect = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const axes = [[1, 0], [0, 1]];
+  poly.forEach(([ax, ay], i) => {
+    const [bx, by] = poly[(i + 1) % poly.length];
+    axes.push([-(by - ay), bx - ax]);
+  });
+  for (const [nx, ny] of axes) {
+    const p = poly.map(([x, y]) => x * nx + y * ny);
+    const r = rect.map(([x, y]) => x * nx + y * ny);
+    const overlap = Math.min(Math.max(...p), Math.max(...r)) - Math.max(Math.min(...p), Math.min(...r));
+    if (overlap <= EPS * (Math.hypot(nx, ny) || 1)) return false;
+  }
+  return true;
+}
+
+/** Quadrados que contam pela regra da área (para sombrear a grade). */
 export function coveredSquares(area, cols, rows) {
+  const anyPart = area.cover_mode === "any_part";
   const reach = area.size + (area.width || 0) + 1;
   const { x: ox, y: oy } = area.origin;
   const out = [];
   for (let c = Math.max(0, Math.floor(ox - reach)); c < Math.min(cols, Math.ceil(ox + reach)); c++) {
     for (let r = Math.max(0, Math.floor(oy - reach)); r < Math.min(rows, Math.ceil(oy + reach)); r++) {
-      if (contains(area, c + 0.5, r + 0.5)) out.push([c, r]);
+      if (anyPart ? overlapsRect(area, c, r, c + 1, r + 1) : contains(area, c + 0.5, r + 0.5)) out.push([c, r]);
     }
   }
   return out;
@@ -69,15 +110,7 @@ export function tracePath(ctx, area) {
     ctx.arc(ox, oy, area.size, 0, Math.PI * 2);
     return;
   }
-  const rad = (area.direction_deg * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const at = (t, s) => [ox + t * cos - s * sin, oy + t * sin + s * cos];
-  const half = area.shape === "line" ? (area.width || 1) / 2 : area.size / 2;
-  const points =
-    area.shape === "cone"
-      ? [at(0, 0), at(area.size, -half), at(area.size, half)]
-      : [at(0, -half), at(area.size, -half), at(area.size, half), at(0, half)];
+  const points = polygon(area);
   ctx.moveTo(...points[0]);
   for (const p of points.slice(1)) ctx.lineTo(...p);
   ctx.closePath();

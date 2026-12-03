@@ -2,7 +2,7 @@
 // apontar → Confirmar. O preview vai ao servidor até 15 vezes por segundo; ele devolve os tokens
 // atingidos (a forma é desenhada aqui na hora, mas a lista de atingidos é sempre a do servidor).
 
-import { DEFAULT_COLOR, DURATIONS, PALETTE, SHAPES, SIZE_LABEL, SPELLS, snapOrigin } from "./areas.js";
+import { COVER_MODES, DEFAULT_COLOR, DURATIONS, PALETTE, SHAPES, SIZE_LABEL, SPELLS, snapOrigin } from "./areas.js";
 import { h, toast } from "./dom.js";
 
 const SEND_INTERVAL = 66; // ms (15/s)
@@ -35,7 +35,7 @@ export function createAreaTool(host, store, live, describe) {
     if (draft) return;
     const mine = casters();
     if (!store.isDm && !mine.length) return toast("O mestre precisa liberar um token seu para você lançar áreas.", true);
-    draft = { shape: "sphere", size: 4, width: 1, height: null, label: "", color: DEFAULT_COLOR, origin: null, direction_deg: 0 };
+    draft = { shape: "sphere", size: 4, width: 1, height: null, label: "", color: DEFAULT_COLOR, origin: null, direction_deg: 0, cover_mode: "center" };
     opts = { unit: "q", snap: "vertex", ttl: 120, caster: store.isDm ? "" : mine[0].id };
     areaId = null;
     error = "";
@@ -243,6 +243,9 @@ export function createAreaTool(host, store, live, describe) {
         h("input", { type: "text", maxLength: 40, value: draft.label, placeholder: "Ex.: Bola de Fogo", onChange: (e) => change({ label: e.target.value }) })),
       h("div", { class: "swatches", role: "group", "aria-label": "Cor" },
         PALETTE.map((c) => h("button", { type: "button", class: "swatch", style: `background:${c}`, "aria-pressed": String(c === draft.color), "aria-label": `Cor ${c}`, onClick: () => change({ color: c }, { rerender: true }) }))),
+      h("div", { class: "field" },
+        h("label", { title: "Centro: o centro de um quadrado do token precisa estar na área. Qualquer parte: basta a área cobrir um pedaço do token." }, "Atingido se a área cobre"),
+        segmented(COVER_MODES, draft.cover_mode, (cover_mode) => change({ cover_mode }, { rerender: true }), "Regra de atingido")),
       h("div", { class: "area-tool-row" },
         h("span", { class: "muted small" }, "Origem:"),
         segmented([["vertex", "Vértice"], ["center", "Centro"]], opts.snap, (snap) => ((opts.snap = snap), render()), "Encaixe da origem")),

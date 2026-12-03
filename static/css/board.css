@@ -144,3 +144,16 @@ html, body.board-body { height: 100%; overflow: hidden; overscroll-behavior: non
   background: rgba(255,255,255,.04); }
 .area-tool-hint.is-waiting { color: var(--text); background: rgba(124, 92, 255, .14); border: 1px dashed var(--accent); }
 .area-tool .swatch { width: 26px; height: 26px; }
+
+.hits { margin: 6px 0; }
+.hit-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.hit-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 8px; border-radius: 999px;
+  background: rgba(255,255,255,.06); border: 1px solid var(--line); font-size: .85rem; }
+.hit-chip small { color: var(--muted); font-size: .7rem; }
+.hit-chip.is-manual { border-color: var(--accent); border-style: dashed; }
+.hit-chip.is-removed { opacity: .7; }
+.hit-chip button { min-width: 28px; min-height: 28px; background: none; border: 0; color: var(--muted); cursor: pointer;
+  border-radius: 50%; font: inherit; }
+.hit-chip button:hover { color: var(--text); background: rgba(255,255,255,.08); }
+.hit-add { width: 100%; min-height: 34px; margin-top: 4px; background: var(--bg); color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: .85rem; }
