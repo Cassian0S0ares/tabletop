@@ -6,6 +6,10 @@ da direção é (cos θ, sin θ) já nas coordenadas do mapa.
 
 Regra de "atingido" (`center`): um token é atingido se o CENTRO de pelo menos um dos quadrados
 que ele ocupa estiver dentro da forma, com a fronteira incluída (tolerância 1e-9).
+
+Alternativa `any_part` (por área): atingido se a forma se sobrepõe a qualquer parte do espaço do
+token. Só encostar na borda não conta (sobreposição com área positiva); assim uma esfera de raio
+4 com origem num vértice não pega os quadrados que ela apenas tangencia.
 """
 
 import math
@@ -13,6 +17,7 @@ from dataclasses import dataclass
 
 EPS = 1e-9
 SHAPES = ("sphere", "cylinder", "cube", "cone", "line")
+COVER_MODES = ("center", "any_part")
 
 
 @dataclass(frozen=True)
@@ -47,6 +52,40 @@ class Shape:
             raise ValueError(f"forma desconhecida: {self.shape}")
         return abs(s) <= half + EPS
 
+    def polygon(self) -> list[tuple[float, float]]:
+        """Vértices (no mapa) de cone, cubo e linha."""
+        rad = math.radians(self.direction_deg)
+        cos, sin = math.cos(rad), math.sin(rad)
+
+        def at(t, s):
+            return self.ox + t * cos - s * sin, self.oy + t * sin + s * cos
+
+        if self.shape == "cone":
+            half = self.size / 2
+            return [at(0, 0), at(self.size, -half), at(self.size, half)]
+        half = (self.width or 1) / 2 if self.shape == "line" else self.size / 2
+        return [at(0, -half), at(self.size, -half), at(self.size, half), at(0, half)]
+
+    def overlaps_rect(self, x0: float, y0: float, x1: float, y1: float) -> bool:
+        """A forma se sobrepõe (com área positiva) ao retângulo alinhado à grade?"""
+        if self.shape in ("sphere", "cylinder"):
+            nx = min(max(self.ox, x0), x1)  # ponto do retângulo mais perto do centro
+            ny = min(max(self.oy, y0), y1)
+            return (nx - self.ox) ** 2 + (ny - self.oy) ** 2 < self.size**2 - EPS
+        # Eixos separadores (SAT): os do retângulo e as normais das arestas do polígono
+        poly = self.polygon()
+        rect = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        axes = [(1.0, 0.0), (0.0, 1.0)]
+        for (ax, ay), (bx, by) in zip(poly, poly[1:] + poly[:1], strict=True):
+            axes.append((-(by - ay), bx - ax))
+        for nx, ny in axes:
+            p = [px * nx + py * ny for px, py in poly]
+            r = [px * nx + py * ny for px, py in rect]
+            length = math.hypot(nx, ny) or 1
+            if min(max(p), max(r)) - max(min(p), min(r)) <= EPS * length:
+                return False  # separados (ou só se tocam) neste eixo
+        return True
+
 
 def covered_squares(shape: Shape, cols: int, rows: int) -> set[tuple[int, int]]:
     """Quadrados (coluna, linha) do mapa cujo centro está dentro da forma."""
@@ -61,5 +100,7 @@ def token_squares(x: float, y: float, side: int):
             yield x + i + 0.5, y + j + 0.5
 
 
-def token_hit(shape: Shape, x: float, y: float, side: int) -> bool:
+def token_hit(shape: Shape, x: float, y: float, side: int, mode: str = "center") -> bool:
+    if mode == "any_part":
+        return shape.overlaps_rect(x, y, x + side, y + side)
     return any(shape.contains(cx, cy) for cx, cy in token_squares(x, y, side))

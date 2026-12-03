@@ -463,3 +463,127 @@ def test_ws_idle_preview_is_kept_alive_by_its_creator(ws, dm_user, dm_member, bi
 
     old, refreshed = _run(scenario())
     assert refreshed.updated_at > old + timedelta(seconds=20)
+
+
+# --- any_part (§3.7.5) -------------------------------------------------------------------------
+
+
+def test_any_part_sphere_counts_partial_overlap_but_not_tangent():
+    ball = Shape("sphere", 10, 10, size=4)
+    # (13,12)-(14,13): centro do quadrado a 4,3 do centro (fora no modo center), mas a quina
+    # (13,12) fica a 3,6 (dentro): any_part pega
+    assert not token_hit(ball, 13, 12, 1)
+    assert token_hit(ball, 13, 12, 1, "any_part")
+    # quadrado que só encosta no círculo (em x=14, y=10) não conta
+    assert not token_hit(ball, 14, 9.5, 1, "any_part")
+    assert not token_hit(ball, 20, 20, 1, "any_part")
+
+
+def test_any_part_cone_and_line():
+    cone = Shape("cone", 0, 5, direction_deg=0, size=6)  # para o leste, largura 6 na ponta
+    # quadrado (4,2)-(5,3): o centro (4.5,2.5) tem |s|=2.5 > 2.25 (fora), mas a quina (5,3)
+    # tem |s|=2 < 2.5 (dentro)
+    assert not token_hit(cone, 4, 2, 1)
+    assert token_hit(cone, 4, 2, 1, "any_part")
+    # quadrado (5,1)-(6,2): só a quina (6,2) toca a borda do cone
+    assert not token_hit(cone, 5, 1, 1, "any_part")
+    # quadrado logo atrás da origem só encosta na ponta do cone
+    assert not token_hit(cone, -1, 4.5, 1, "any_part")
+    line = Shape("line", 0, 5, direction_deg=0, size=10, width=1)
+    assert token_hit(line, 3, 5.2, 1, "any_part")  # pega a faixa por baixo
+    assert not token_hit(line, 3, 5.5, 1, "any_part")  # só encosta na borda y=5,5
+
+
+def test_any_part_large_token_and_diagonal():
+    cube = Shape("cube", 4, 4, direction_deg=45, size=2)
+    assert token_hit(cube, 4, 4, 2, "any_part")
+    assert not token_hit(cube, 10, 10, 2, "any_part")
+
+
+def test_area_cover_mode_any_part(dm_member, big_map, mk_item):
+    edge = mk_item(name="Quina", x=13, y=12)  # centro fora do raio 4; quina dentro
+    area, _ = areas.create_area(dm_member, fireball())
+    assert str(edge.pk) not in area.affected_token_ids
+    area, _ = areas.create_area(dm_member, fireball(cover_mode="any_part"))
+    assert str(edge.pk) in area.affected_token_ids
+    assert areas.serialize_area(area, dm_member)["cover_mode"] == "any_part"
+    with pytest.raises(BoardError):
+        areas.create_area(dm_member, fireball(cover_mode="metade"))
+
+
+# --- Ajuste manual dos atingidos (RF-064) ------------------------------------------------------
+
+
+def test_dm_overrides_affected_tokens_and_they_survive_recalculation(dm_member, big_map, mk_item):
+    inside = mk_item(name="Dentro", x=9, y=9)
+    outside = mk_item(name="Fora", x=30, y=30)
+    area, _ = areas.create_area(dm_member, fireball())
+    area, _ = areas.confirm_area(dm_member, area.pk, None)
+    area, _ = areas.override_token(dm_member, area.pk, inside.pk, False)
+    area, _ = areas.override_token(dm_member, area.pk, outside.pk, True)
+    assert area.affected_token_ids == [str(outside.pk)]
+    data = areas.serialize_area(area, dm_member)
+    assert data["manual"] == {"add": [str(outside.pk)], "remove": [str(inside.pk)]}
+    area, _ = areas.recalculate_area(dm_member, area.pk)
+    assert area.affected_token_ids == [str(outside.pk)]
+    # devolver à regra: só aquele token volta a seguir a geometria
+    area, _ = areas.override_token(dm_member, area.pk, inside.pk, None)
+    assert sorted(area.affected_token_ids) == sorted([str(inside.pk), str(outside.pk)])
+    assert area.manual_overrides == {"add": [str(outside.pk)]}
+
+
+def test_only_dm_overrides_and_only_confirmed(dm_member, player_member, big_map, my_token, mk_item):
+    area, _ = areas.create_area(player_member, fireball(caster_token_id=str(my_token.pk)))
+    with pytest.raises(BoardError) as exc:
+        areas.override_token(dm_member, area.pk, my_token.pk, False)
+    assert exc.value.code == "invalid_value"  # ainda em preview
+    area, _ = areas.confirm_area(player_member, area.pk, 120)
+    with pytest.raises(BoardError) as exc:
+        areas.override_token(player_member, area.pk, my_token.pk, False)
+    assert exc.value.code == "forbidden"
+    with pytest.raises(BoardError) as exc:
+        areas.override_token(dm_member, area.pk, "8b0d6c3a-0000-4000-8000-000000000000", True)
+    assert exc.value.code == "item_not_found"
+
+
+def test_override_hidden_token_not_leaked_to_players(dm_member, player_member, big_map, mk_item):
+    hidden = mk_item(name="Espião", x=30, y=30, visible_to_players=False)
+    area, _ = areas.create_area(dm_member, fireball())
+    area, _ = areas.confirm_area(dm_member, area.pk, None)
+    area, _ = areas.override_token(dm_member, area.pk, hidden.pk, True)
+    player_view = areas.serialize_area(area, player_member)
+    assert str(hidden.pk) not in player_view["affected_token_ids"]
+    assert player_view["manual"] == {"add": [], "remove": []}
+
+
+def test_deleting_token_cleans_overrides(dm_member, big_map, mk_item):
+    from apps.board.services import items as item_services
+
+    far = mk_item(name="Fora", x=30, y=30)
+    area, _ = areas.create_area(dm_member, fireball())
+    area, _ = areas.confirm_area(dm_member, area.pk, None)
+    areas.override_token(dm_member, area.pk, far.pk, True)
+    item_services.delete_item(dm_member, far.pk)
+    area.refresh_from_db()
+    assert area.manual_overrides == {} and area.affected_token_ids == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ws_area_override(ws, dm_user, dm_member, big_map, mk_item):
+    far = mk_item(name="Fora", x=30, y=30)
+    area, _ = areas.create_area(dm_member, fireball())
+    area, _ = areas.confirm_area(dm_member, area.pk, None)
+
+    async def scenario():
+        dm, _ = await ws.join(dm_user, big_map.table_id)
+        reply = await dm.request(
+            "area.override", {"area_id": str(area.pk), "token_id": str(far.pk), "hit": True}
+        )
+        bad = await dm.request("area.override", {"area_id": str(area.pk), "token_id": "x"})
+        await dm.disconnect()
+        return reply, bad
+
+    reply, bad = _run(scenario())
+    assert reply["type"] == "ack"
+    assert reply["payload"]["area"]["manual"]["add"] == [str(far.pk)]
+    assert bad["type"] == "error" and bad["payload"]["code"] == "invalid_message"

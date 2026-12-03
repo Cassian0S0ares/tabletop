@@ -164,8 +164,16 @@ class AreaEffect(models.Model):
     size = models.PositiveSmallIntegerField()  # raio, lado ou comprimento
     width = models.PositiveSmallIntegerField(null=True, blank=True)  # só linha
     height = models.PositiveSmallIntegerField(null=True, blank=True)  # só cilindro (informativo)
+
+    class CoverMode(models.TextChoices):
+        CENTER = "center", "Centro do quadrado"
+        ANY_PART = "any_part", "Qualquer parte"
+
+    cover_mode = models.CharField(max_length=10, choices=CoverMode.choices, default="center")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PREVIEW)
     affected_token_ids = models.JSONField(default=list, blank=True)
+    # Ajuste manual do mestre (RF-064): {"add": [ids], "remove": [ids]}
+    manual_overrides = models.JSONField(default=dict, blank=True)
     label = models.CharField(max_length=40, blank=True, default="")
     color = models.CharField(max_length=7)
     expires_at = models.DateTimeField(null=True, blank=True)  # nulo e ativa = "até remover"

@@ -17,7 +17,7 @@ from django.utils import timezone
 from apps.tables.models import TableMember
 
 from .. import permissions, realtime
-from ..geometry import SHAPES, Shape, token_hit
+from ..geometry import COVER_MODES, SHAPES, Shape, token_hit
 from ..models import AreaEffect, Map, MapItem
 from .common import bump_seq, lock_table
 from .errors import BoardError
@@ -31,7 +31,7 @@ MAX_AREAS_PER_PLAYER = 2
 MAX_PREVIEWS_PER_PLAYER = 1
 PREVIEW_ABANDON = timedelta(seconds=30)
 MAX_DIMENSION = 60
-GEOMETRY_FIELDS = ("shape", "origin", "direction_deg", "size", "width", "height")
+GEOMETRY_FIELDS = ("shape", "origin", "direction_deg", "size", "width", "height", "cover_mode")
 EDITABLE = {*GEOMETRY_FIELDS, "label", "color"}
 
 
@@ -124,6 +124,11 @@ def clean_params(data: dict, active_map: Map, base: dict | None = None) -> dict:
             raise BoardError("invalid_value", "Cor fora da paleta.")
         params["color"] = color
     params.setdefault("color", DEFAULT_COLOR)
+    if "cover_mode" in data:
+        if data["cover_mode"] not in COVER_MODES:
+            raise BoardError("invalid_value", "Regra de atingido inválida.")
+        params["cover_mode"] = data["cover_mode"]
+    params.setdefault("cover_mode", "center")
     return params
 
 
@@ -138,6 +143,7 @@ def params_of(area: AreaEffect) -> dict:
         "height": area.height,
         "label": area.label,
         "color": area.color,
+        "cover_mode": area.cover_mode,
     }
 
 
@@ -163,9 +169,16 @@ def map_tokens(map_id) -> list[tuple[str, float, float, int, bool]]:
     return [(str(pk), float(x), float(y), max(1, int(w)), vis) for pk, x, y, w, vis in rows]
 
 
-def affected(params: dict, tokens) -> list[str]:
+def affected(params: dict, tokens, overrides: dict | None = None) -> list[str]:
+    """Atingidos pela geometria e, por cima, o ajuste manual do mestre (RF-064)."""
     shape = shape_of(params)
-    return sorted(pk for pk, x, y, side, _ in tokens if token_hit(shape, x, y, side))
+    mode = params.get("cover_mode", "center")
+    hit = {pk for pk, x, y, side, _ in tokens if token_hit(shape, x, y, side, mode)}
+    if overrides:
+        existing = {pk for pk, *_ in tokens}
+        hit -= set(overrides.get("remove", []))
+        hit |= set(overrides.get("add", [])) & existing
+    return sorted(hit)
 
 
 # --- Carga e autorização -------------------------------------------------------------------------
@@ -315,7 +328,7 @@ def update_area(
     for key, value in params.items():
         setattr(area, key, value)
     if set(changes) & set(GEOMETRY_FIELDS) or area.status == AreaEffect.Status.PREVIEW:
-        area.affected_token_ids = affected(params, map_tokens(area.map_id))
+        area.affected_token_ids = affected(params, map_tokens(area.map_id), area.manual_overrides)
     return _save(area, member)
 
 
@@ -347,7 +360,46 @@ def recalculate_area(member: TableMember, area_id) -> tuple[AreaEffect, int]:
     lock_table(member.table_id)
     area = load_area(member, area_id)
     _require_edit(member, area)
-    area.affected_token_ids = affected(params_of(area), map_tokens(area.map_id))
+    area.affected_token_ids = affected(
+        params_of(area), map_tokens(area.map_id), area.manual_overrides
+    )
+    return _save(area, member)
+
+
+@transaction.atomic
+def override_token(member: TableMember, area_id, token_id, hit) -> tuple[AreaEffect, int]:
+    """Mestre inclui (`hit=True`), exclui (`False`) ou devolve à regra (`None`) um token na
+    lista de atingidos de uma área confirmada (RF-064). Vale também nos recálculos seguintes."""
+    if not member.is_dm:
+        raise BoardError("forbidden", "Apenas o mestre ajusta os atingidos.")
+    if hit not in (True, False, None):
+        raise BoardError("invalid_value", "hit deve ser true, false ou null.")
+    lock_table(member.table_id)
+    area = load_area(member, area_id)
+    if area.status != AreaEffect.Status.ACTIVE:
+        raise BoardError("invalid_value", "Confirme a área antes de ajustar os atingidos.")
+    token_id = str(token_id)
+    tokens = map_tokens(area.map_id)
+    token = next((t for t in tokens if t[0] == token_id), None)
+    if token is None:
+        raise BoardError("item_not_found", "Token não encontrado.")
+    overrides = {
+        key: [i for i in area.manual_overrides.get(key, []) if i != token_id]
+        for key in ("add", "remove")
+    }
+    if hit is True:
+        overrides["add"].append(token_id)
+    elif hit is False:
+        overrides["remove"].append(token_id)
+    area.manual_overrides = {k: v for k, v in overrides.items() if v}
+    ids = set(area.affected_token_ids)
+    if hit is None:  # volta à regra, só para este token (o resto da lista continua congelado)
+        _pk, x, y, side, _vis = token
+        rule = token_hit(shape_of(params_of(area)), x, y, side, area.cover_mode)
+        ids = ids | {token_id} if rule else ids - {token_id}
+    else:
+        ids = ids | {token_id} if hit else ids - {token_id}
+    area.affected_token_ids = sorted(ids)
     return _save(area, member)
 
 
@@ -401,9 +453,14 @@ def forget_token(map_id, token_id) -> None:
     """Token excluído: sai das listas de atingidos (o lançador vira nulo pelo SET_NULL)."""
     token_id = str(token_id)
     for area in AreaEffect.objects.filter(map_id=map_id):
-        if token_id in area.affected_token_ids:
+        overrides = {
+            k: [i for i in v if i != token_id] for k, v in (area.manual_overrides or {}).items()
+        }
+        overrides = {k: v for k, v in overrides.items() if v}
+        if token_id in area.affected_token_ids or overrides != area.manual_overrides:
             area.affected_token_ids = [i for i in area.affected_token_ids if i != token_id]
-            area.save(update_fields=["affected_token_ids"])
+            area.manual_overrides = overrides
+            area.save(update_fields=["affected_token_ids", "manual_overrides"])
 
 
 # --- Serialização --------------------------------------------------------------------------------
@@ -440,6 +497,7 @@ def serialize_params(params: dict) -> dict:
         "height": params.get("height"),
         "label": params.get("label", ""),
         "color": params.get("color", DEFAULT_COLOR),
+        "cover_mode": params.get("cover_mode", "center"),
     }
 
 
@@ -452,6 +510,10 @@ def serialize_area(area: AreaEffect, member: TableMember, visible: set[str] | No
         **serialize_params(params_of(area)),
         "status": area.status,
         "affected_token_ids": filter_affected(area.affected_token_ids, member, visible),
+        "manual": {  # ajustes do mestre, marcados como "manual" na interface (RF-064)
+            key: filter_affected((area.manual_overrides or {}).get(key, []), member, visible)
+            for key in ("add", "remove")
+        },
         "caster_token_id": str(area.caster_token_id) if area.caster_token_id else None,
         "created_by": str(area.created_by_id),
         "expires_at": area.expires_at.isoformat().replace("+00:00", "Z")

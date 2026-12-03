@@ -6,6 +6,7 @@
   area.confirm     congela os atingidos e fixa a duração
   area.recalculate refaz a lista de atingidos
   area.remove      remove (manual)
+  area.override    mestre inclui/exclui um token da lista de atingidos (RF-064)
 
 O posicionamento em preview não grava a cada mensagem: a conexão guarda o estado atual, calcula
 os atingidos com os tokens lidos no máximo uma vez por segundo e grava a cada 2 s (assim o
@@ -69,6 +70,7 @@ class AreaCommandsMixin:
             "area.confirm": self._on_area_confirm,
             "area.recalculate": self._on_area_recalculate,
             "area.remove": self._on_area_remove,
+            "area.override": self._on_area_override,
         }
 
     @staticmethod
@@ -210,6 +212,21 @@ class AreaCommandsMixin:
             return {"seq": seq, "area": area_services.serialize_area(area, member)}
 
         await self._run_area(cmd_id, recalc)
+
+    async def _on_area_override(self, cmd_id, payload):
+        area_id = _area_id(payload)
+        token_id = payload.get("token_id")
+        try:
+            token_id = str(uuid.UUID(str(token_id)))
+        except ValueError:
+            raise InvalidArea("token_id inválido.") from None
+        hit = payload.get("hit")
+
+        def override(member):
+            area, seq = area_services.override_token(member, area_id, token_id, hit)
+            return {"seq": seq, "area": area_services.serialize_area(area, member)}
+
+        await self._run_area(cmd_id, override)
 
     async def _on_area_remove(self, cmd_id, payload):
         area_id = _area_id(payload)
