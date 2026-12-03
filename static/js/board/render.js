@@ -464,6 +464,14 @@ export function createRenderer(canvas, store) {
     // Abaixo do token (acima ficam a barra de ações e as alças); sem espaço, vai para cima
     let top = v.oy + (y + item.h) * v.scale + 24;
     if (top + boxH > canvas.height / dpr - 6) top = v.oy + y * v.scale - boxH - 8;
+    // A barra de ações (HTML, por cima do canvas) desce para baixo do token quando falta espaço em
+    // cima: nesse caso a legenda vai para logo abaixo dela, em vez de ficar escondida.
+    const bar = document.querySelector(".item-bar");
+    if (bar && !bar.hidden) {
+      const c = canvas.getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      if (top < b.bottom - c.top + 6 && top + boxH > b.top - c.top - 6) top = b.bottom - c.top + 8;
+    }
     const left = Math.max(6, Math.min(canvas.width / dpr - boxW - 6, cx - boxW / 2));
     ctx.beginPath();
     ctx.roundRect(left, top, boxW, boxH, 10);
