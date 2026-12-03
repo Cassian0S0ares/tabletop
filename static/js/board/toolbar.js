@@ -45,6 +45,7 @@ export function createToolbar(host, canvas, store, actions) {
         button(item.locked ? "🔓" : "🔒", item.locked ? "Destravar" : "Travar", () => actions.toggleLock(item), { pressed: item.locked }),
         button("⬆", "Subir camada", () => actions.moveLayer(item, 1), { disabled: blocked || index >= last }),
         button("⬇", "Descer camada", () => actions.moveLayer(item, -1), { disabled: blocked || index <= 0 }),
+        store.isDm && item.kind !== "map_image" && button("⧉", "Duplicar", () => actions.duplicateItem(item.id)),
         button("↻", "Girar", () => { showRotation = !showRotation; build(item); place(item); }, { disabled: blocked, pressed: showRotation }),
         item.kind === "map_image" &&
           button("✋", store.editBackground ? "Parar de editar o fundo" : "Editar o fundo (mover e redimensionar)", () => {

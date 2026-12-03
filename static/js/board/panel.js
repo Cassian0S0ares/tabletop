@@ -142,6 +142,7 @@ export function createPanel(root, store, actions) {
       item.kind !== "map_image" && field("Quem controla", controllersBox(edit.controller_ids, (ids) => { edit.controller_ids = ids; })),
       h("div", { class: "row" },
         h("button", { class: "btn btn-sm", type: "button", onClick: () => actions.saveItem(item, edit) }, "Salvar"),
+        item.kind !== "map_image" && h("button", { class: "btn btn-ghost btn-sm", type: "button", onClick: () => actions.duplicateItem(item.id) }, "Duplicar"),
         h("button", { class: "btn btn-danger btn-sm", type: "button", onClick: () => confirm(`Excluir “${item.name}”?`) && actions.deleteItem(item.id) }, "Excluir")),
     );
   }

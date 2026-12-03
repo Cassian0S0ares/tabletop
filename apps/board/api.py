@@ -173,6 +173,12 @@ def item_move(request, member, item_id):
 
 
 @api_view("POST")
+def item_duplicate(request, member, item_id):
+    item, seq = items.duplicate_item(member, item_id)
+    return _item_response(item, seq, member)
+
+
+@api_view("POST")
 def item_set_image(request, member, item_id):
     data = body(request)
     item, seq = items.set_item_image(

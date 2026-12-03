@@ -389,3 +389,50 @@ def delete_item(member: TableMember, item_id) -> int:
     seq = bump_seq(member.table_id)
     realtime.notify_removed(member.table_id, item_pk, seq)
     return seq
+
+
+def _copy_name(name: str) -> str:
+    """'Orc' -> 'Orc 2', 'Orc 2' -> 'Orc 3' (cabe em 60 caracteres)."""
+    match = re.fullmatch(r"(.*?)\s(\d+)", name)
+    base, n = (match.group(1), int(match.group(2)) + 1) if match else (name, 2)
+    suffix = f" {n}"
+    return base[: 60 - len(suffix)] + suffix
+
+
+@transaction.atomic
+def duplicate_item(member: TableMember, item_id) -> tuple[MapItem, int]:
+    """Cópia do item (RF-049): sem controladores, deslocada 1 quadrado, por cima do original."""
+    _require_dm(member)
+    lock_table(member.table_id)
+    source = _load(member, item_id)
+    active_map = source.map
+    if active_map.items.count() >= MAX_ITEMS_PER_MAP:
+        raise BoardError("limit_reached", f"Limite de {MAX_ITEMS_PER_MAP} itens por mapa.")
+    top = MapItem.objects.filter(map=active_map, kind=source.kind).aggregate(m=Max("z"))["m"]
+    copy = MapItem(
+        map=active_map,
+        kind=source.kind,
+        name=_copy_name(source.name),
+        w=source.w,
+        h=source.h,
+        rotation=source.rotation,
+        color=source.color,
+        asset=source.asset,
+        visible_to_players=source.visible_to_players,
+        locked=source.locked,
+        z=(top or 0) + 1,
+    )
+    # 1 quadrado à direita; se não couber, abaixo, à esquerda, acima
+    for dx, dy in ((1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, -1)):
+        copy.x, copy.y = source.x + dx, source.y + dy
+        try:
+            _validate_geometry(copy, active_map, free=True)
+            break
+        except BoardError:
+            continue
+    else:
+        raise BoardError("out_of_bounds", "Não há espaço ao lado do item para a cópia.")
+    copy.save()
+    seq = bump_seq(member.table_id)
+    realtime.notify_item(member.table_id, copy.pk, seq)
+    return copy, seq

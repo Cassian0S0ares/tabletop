@@ -402,6 +402,16 @@ const actions = {
     await actions.adjust(item, { z });
   },
 
+  /** Cópia sem controladores, 1 quadrado ao lado (RF-049); a cópia fica selecionada. */
+  async duplicateItem(id) {
+    const result = await attempt(() => api.duplicateItem(id));
+    if (!result) return;
+    store.upsertItem(result.item);
+    actions.select(result.item.id);
+    store.changed("data");
+    toast(`“${result.item.name}” criado.`);
+  },
+
   async deleteItem(id) {
     if (!(await attempt(() => api.deleteItem(id)))) return;
     store.removeItem(id);
@@ -486,7 +496,7 @@ const actions = {
 
 // Sem conexão, nada é alterado: o servidor é a fonte da verdade e não há fila offline (§7.4).
 const WRITES = ["adjust", "commitResize", "commitRotate", "dropFile", "uploadAsset", "deleteAsset", "createItem",
-  "saveItem", "toggleLock", "moveLayer", "deleteItem", "setImage", "createMap", "updateMap", "activateMap", "deleteMap",
+  "saveItem", "toggleLock", "moveLayer", "deleteItem", "duplicateItem", "setImage", "createMap", "updateMap", "activateMap", "deleteMap",
   "openAreaTool", "removeArea", "recalcArea"];
 for (const name of WRITES) {
   const fn = actions[name];

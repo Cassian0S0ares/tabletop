@@ -464,3 +464,41 @@ def test_diagonal_rotation_uses_the_rotated_bounding_box(dm_member, mk_item):
         items.adjust_item(dm_member, obj.pk, 1, {"rotation": 45})
     assert code_of(exc) == "out_of_bounds"
     items.adjust_item(dm_member, obj.pk, 1, {"rotation": 45, "x": 1})
+
+
+# --- Duplicar (RF-049) -------------------------------------------------------------------------
+
+
+def test_duplicate_copies_without_controllers_one_square_over(dm_member, player_member, mk_item):
+    orc = mk_item(name="Orc", x=2, y=2, controller_ids=[player_member.pk], color="#e5484d")
+    copy, _ = items.duplicate_item(dm_member, orc.pk)
+    assert copy.pk != orc.pk
+    assert copy.name == "Orc 2"
+    assert (copy.x, copy.y) == (3, 2)
+    assert copy.color == "#e5484d" and copy.w == orc.w
+    assert not ItemControl.objects.filter(item=copy).exists()
+    again, _ = items.duplicate_item(dm_member, copy.pk)
+    assert again.name == "Orc 3"
+
+
+def test_duplicate_at_right_edge_goes_elsewhere(dm_member, mk_item):
+    active = Map.objects.get(table_id=dm_member.table_id, is_active=True)
+    edge = mk_item(x=active.cols - 1, y=0)
+    copy, _ = items.duplicate_item(dm_member, edge.pk)
+    assert (copy.x, copy.y) == (active.cols - 1, 1)
+
+
+def test_only_dm_duplicates(player_member, mk_item):
+    orc = mk_item()
+    with pytest.raises(BoardError) as exc:
+        items.duplicate_item(player_member, orc.pk)
+    assert exc.value.code == "forbidden"
+
+
+def test_duplicate_api(login, dm_user, dm_member, mk_item):
+    orc = mk_item(name="Orc")
+    client = login(dm_user)
+    url = reverse("board:api-item-duplicate", args=[dm_member.table_id, orc.pk])
+    resp = client.post(url, content_type="application/json")
+    assert resp.status_code == 200
+    assert resp.json()["item"]["name"] == "Orc 2"
