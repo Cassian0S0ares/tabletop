@@ -51,6 +51,8 @@ export function createApi(base, csrf) {
     duplicateItem: (id) => request("POST", `itens/${id}/duplicar/`),
     moveItem: (id, x, y, base_version) =>
       request("POST", `itens/${id}/mover/`, { json: { x, y, base_version } }),
+    setConditions: (id, conditions, base_version) =>
+      request("POST", `itens/${id}/condicoes/`, { json: { conditions, base_version } }),
     setImage: (id, asset_id, base_version) =>
       request("POST", `itens/${id}/imagem/`, { json: { asset_id, base_version } }),
   };

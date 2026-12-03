@@ -421,6 +421,14 @@ const actions = {
     store.changed("data");
   },
 
+  /** Marca/desmarca condições do token (mestre, ou jogador no token que controla). */
+  async setConditions(item, conditions) {
+    const result = await attempt(() => api.setConditions(item.id, conditions, item.version));
+    if (result) store.upsertItem(result.item);
+    else await reloadState();
+    store.changed("data");
+  },
+
   async setImage(item, assetId) {
     const result = await attempt(() => api.setImage(item.id, assetId, item.version));
     if (result) store.upsertItem(result.item);
@@ -510,7 +518,7 @@ const actions = {
 
 // Sem conexão, nada é alterado: o servidor é a fonte da verdade e não há fila offline (§7.4).
 const WRITES = ["adjust", "commitResize", "commitRotate", "dropFile", "uploadAsset", "deleteAsset", "createItem",
-  "saveItem", "toggleLock", "moveLayer", "deleteItem", "duplicateItem", "setImage", "createMap", "updateMap", "activateMap", "deleteMap",
+  "saveItem", "toggleLock", "moveLayer", "deleteItem", "duplicateItem", "setImage", "setConditions", "createMap", "updateMap", "activateMap", "deleteMap",
   "openAreaTool", "removeArea", "recalcArea", "overrideArea"];
 for (const name of WRITES) {
   const fn = actions[name];

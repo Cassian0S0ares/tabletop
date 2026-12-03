@@ -1,6 +1,8 @@
 // Estado local do tabuleiro. A fonte da verdade é o servidor: este objeto só guarda o último
 // estado recebido (snapshot + respostas) e preferências locais (zoom, grade).
 
+import { indexCatalog } from "./conditions.js";
+
 export const SCALE_MIN = 8; // pixels por quadrado
 export const SCALE_MAX = 140;
 export const KIND_ORDER = { map_image: 0, object: 1, token: 2 };
@@ -42,6 +44,7 @@ export function createStore(snapshot) {
     areas: new Map(), // id -> área de efeito (como o servidor mandou)
     draftArea: null, // área que EU estou posicionando (desenho local imediato)
     tool: null, // "area" com a ferramenta de área aberta
+    conditionCatalog: null, // catálogo de condições do servidor, indexado por chave
     clockOffset: 0, // relógio do servidor − relógio local (ms), para a contagem regressiva
 
     load(snap) {
@@ -59,6 +62,7 @@ export function createStore(snapshot) {
       this.drag = null;
       this.resize = null;
       this.remote.clear();
+      if (snap.config?.conditions) this.conditionCatalog = indexCatalog(snap.config.conditions);
       this.pxPerSquare = snap.config?.px_per_square || this.pxPerSquare;
       this.pending.clear();
     },

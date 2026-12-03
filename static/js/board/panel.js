@@ -3,6 +3,7 @@
 // Esta interface só esconde o que o usuário não pode fazer: quem decide é o servidor.
 
 import { describeSize, formatRemaining, remaining, SHAPE_LABEL } from "./areas.js";
+import { activeConditions, catalogOf, conditionName, EXHAUSTION, parseCondition } from "./conditions.js";
 import { h } from "./dom.js";
 import { canEditArea } from "./state.js";
 
@@ -64,6 +65,7 @@ function imagePicker(store, value, onPick, { allowNone = true } = {}) {
 export function createPanel(root, store, actions) {
   const ui = {
     tab: "items",
+    condOpen: {}, // grupos de condições abertos/fechados pelo usuário
     draft: { kind: "token", name: "", size: 1, w: 1, h: 1, color: "", asset_id: null, visible: true, controllers: [] },
   };
 
@@ -91,6 +93,55 @@ export function createPanel(root, store, actions) {
         a.can_delete && h("button", { class: "del", type: "button", "aria-label": "Excluir imagem", onClick: () => actions.deleteAsset(a.id) }, "✕"),
       ),
     ));
+  }
+
+  // --- Condições e efeitos de status ---------------------------------------------------------
+
+  /** Selos das condições ativas, com a regra resumida (visível a quem enxerga o token). */
+  function activeList(item) {
+    const active = activeConditions(store, item);
+    if (!active.length) return h("p", { class: "muted small" }, "Nenhuma condição ativa.");
+    return h("ul", { class: "cond-active" }, active.map((c) =>
+      h("li", { style: `--cond:${c.color}` },
+        h("span", { class: "cond-icon", "aria-hidden": "true" }, c.icon),
+        h("div", {}, h("strong", {}, conditionName(c)), h("p", { class: "muted small" }, c.rule)))));
+  }
+
+  /** Alternadores por grupo. Cada clique grava na hora (o servidor confere a permissão). */
+  function conditionPicker(item) {
+    const { items, groups } = catalogOf(store);
+    const current = new Map((item.conditions || []).map((raw) => [parseCondition(raw).base, raw]));
+    const save = (map) => actions.setConditions(item, [...map.values()]);
+    const toggle = (key) => {
+      const next = new Map(current);
+      if (next.has(key)) next.delete(key);
+      else next.set(key, key === EXHAUSTION ? `${EXHAUSTION}:1` : key);
+      save(next);
+    };
+    const level = h("select", { class: "cond-level", "aria-label": "Nível de exaustão",
+      onChange: (e) => save(new Map(current).set(EXHAUSTION, `${EXHAUSTION}:${e.target.value}`)) },
+      [1, 2, 3, 4, 5, 6].map((n) => h("option", { value: n }, `Nível ${n}`)));
+    if (current.has(EXHAUSTION)) level.value = String(parseCondition(current.get(EXHAUSTION)).level);
+    return h("div", { class: "cond-picker" }, groups.map((g) =>
+      h("details", {
+        open: ui.condOpen[g.id] ?? (g.id === "condition" || items.some((c) => c.group === g.id && current.has(c.key))),
+        onToggle: (e) => { ui.condOpen[g.id] = e.currentTarget.open; },
+      },
+        h("summary", {}, g.name, " ", h("small", { class: "muted" }, `(${items.filter((c) => c.group === g.id && current.has(c.key)).length} ativas)`)),
+        h("div", { class: "cond-grid" }, items.filter((c) => c.group === g.id).map((c) =>
+          h("button", { type: "button", class: "cond-chip", style: `--cond:${c.color}`, title: c.rule,
+            "aria-pressed": String(current.has(c.key)), onClick: () => toggle(c.key) },
+            h("span", { class: "cond-icon", "aria-hidden": "true" }, c.icon), c.name))),
+        g.id === "condition" && current.has(EXHAUSTION) && level)));
+  }
+
+  /** Bloco completo: ativas + (se puder) o seletor. */
+  function conditionsBlock(item) {
+    if (item.kind !== "token") return null;
+    return h("div", { class: "cond-block" },
+      h("h4", {}, "Condições e efeitos"),
+      activeList(item),
+      item.can_set_conditions && conditionPicker(item));
   }
 
   // --- Mestre: itens -----------------------------------------------------------------------
@@ -137,6 +188,7 @@ export function createPanel(root, store, actions) {
         field("Camada (z)", numberInput(item.z, (v) => { edit.z = v; }, { step: "1" }))),
       field("Cor (sem imagem)", h("input", { type: "color", value: item.color || "#7c5cff", onInput: (e) => { edit.color = e.target.value; } })),
       field("Imagem", imagePicker(store, item.asset_id, (id) => { edit.asset_id = id; }, { allowNone: item.kind !== "map_image" })),
+      conditionsBlock(item),
       check("Travado (só o mestre move)", item.locked, (v) => { edit.locked = v; }),
       check("Visível para os jogadores", item.visible_to_players, (v) => { edit.visible_to_players = v; }),
       item.kind !== "map_image" && field("Quem controla", controllersBox(edit.controller_ids, (ids) => { edit.controller_ids = ids; })),
@@ -273,7 +325,8 @@ export function createPanel(root, store, actions) {
       sel && h("div", { class: "card-inner" },
         h("strong", {}, sel.name),
         h("p", { class: "muted small" }, `${sel.w}×${sel.h} quadrados · ${sel.can_move ? "você pode mover" : "somente o mestre move"}`),
-        sel.can_set_image && h("div", {}, h("label", {}, "Imagem do token"), imagePicker(store, sel.asset_id, (id) => id && actions.setImage(sel, id), { allowNone: false }))),
+        sel.can_set_image && h("div", {}, h("label", {}, "Imagem do token"), imagePicker(store, sel.asset_id, (id) => id && actions.setImage(sel, id), { allowNone: false })),
+        conditionsBlock(sel)),
       h("h3", {}, "Áreas e atingidos"), areasSection(),
       h("h3", {}, "Minhas imagens"), uploader(), library(),
       h("h3", {}, "Participantes"),
