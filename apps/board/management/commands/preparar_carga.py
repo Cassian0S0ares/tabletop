@@ -13,6 +13,7 @@ from django.test import Client
 
 from apps.board.services import items
 from apps.tables import services as table_services
+from apps.tables.models import Table
 
 DOMAIN = "carga.invalid"  # domínio reservado: nenhum e-mail sai daqui
 
@@ -31,7 +32,10 @@ class Command(BaseCommand):
         if jogadores > settings.TABLE_MAX_PLAYERS:
             raise CommandError(f"No máximo {settings.TABLE_MAX_PLAYERS} jogadores por mesa.")
         User = get_user_model()
-        get_user_model().objects.filter(email__endswith=f"@{DOMAIN}").delete()  # rodada anterior
+        # Rodada anterior: as mesas primeiro (o dono é protegido), depois os usuários
+        old = User.objects.filter(email__endswith=f"@{DOMAIN}")
+        Table.objects.filter(owner__in=old).delete()
+        old.delete()
 
         def person(label):
             user = User.objects.create_user(f"{label}@{DOMAIN}", None, display_name=label[:30])

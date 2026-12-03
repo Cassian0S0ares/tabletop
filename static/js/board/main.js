@@ -18,6 +18,9 @@ const store = createStore(snapshot);
 const api = createApi(body.dataset.api.replace(/estado\/$/, ""), body.dataset.csrf);
 const canvas = document.getElementById("board");
 const renderer = createRenderer(canvas, store);
+// Gancho de leitura para o teste ponta a ponta (scripts/e2e.mjs). Não dá acesso a nada que o
+// navegador já não tenha: é o mesmo estado que a página desenha.
+window.__tabletop = { store, renderer, canvas };
 const panelEl = document.getElementById("panel");
 
 function describe(error) {

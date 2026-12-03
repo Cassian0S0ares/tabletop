@@ -54,6 +54,7 @@ export function createRenderer(canvas, store) {
   // --- Coordenadas ---------------------------------------------------------------------------
   const view = () => store.view;
   const toWorld = (px, py) => [(px - view().ox) / view().scale, (py - view().oy) / view().scale];
+  const toScreen = (wx, wy) => [view().ox + wx * view().scale, view().oy + wy * view().scale];
 
   function clampScale(s) {
     return Math.min(SCALE_MAX, Math.max(SCALE_MIN, s));
@@ -498,7 +499,7 @@ export function createRenderer(canvas, store) {
   }
 
   store.subscribe(request);
-  return { request, resize, fit, zoomAt, centerOn, viewCenterWorld, hitTest, toWorld, clampScale, handleAt, rotateAt, canResize };
+  return { request, resize, fit, zoomAt, centerOn, viewCenterWorld, hitTest, toWorld, clampScale, handleAt, rotateAt, canResize, toScreen };
 }
 
 export { KIND_ORDER };

@@ -42,3 +42,13 @@ def test_load_prep_creates_tables_with_sessions(settings, capsys):
     plan = json.loads(capsys.readouterr().out)
     clients = plan["tables"][0]["clients"]
     assert len(clients) == 3 and clients[0]["token"] is None and clients[1]["token"]
+
+
+@pytest.mark.django_db
+def test_load_prep_can_run_twice(settings, capsys):
+    from django.core.management import call_command
+
+    settings.DEBUG = True
+    call_command("preparar_carga", "--mesas", "1", "--jogadores", "1")
+    call_command("preparar_carga", "--mesas", "1", "--jogadores", "1")
+    capsys.readouterr()
