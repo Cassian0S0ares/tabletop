@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Meu perfil{% endblock %}
+{% block content %}
+<h1>Meu perfil</h1>
+<p class="muted">{{ user.email }}</p>
+
+<h2>Nome de exibição</h2>
+<form method="post" class="card" novalidate>{% csrf_token %}
+  <input type="hidden" name="form" value="profile">
+  {{ profile_form.as_p }}
+  <p class="muted small">É o nome que os outros veem nas mesas.</p>
+  <button class="btn" type="submit">Salvar nome</button>
+</form>
+
+<h2>Trocar senha</h2>
+<form method="post" class="card" novalidate>{% csrf_token %}
+  <input type="hidden" name="form" value="password">
+  {{ password_form.as_p }}
+  <button class="btn" type="submit">Trocar senha</button>
+</form>
+{% endblock %}

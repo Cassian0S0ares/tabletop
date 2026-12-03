@@ -9,6 +9,7 @@ urlpatterns = [
     path("cadastro/", views.signup, name="signup"),
     path("entrar/", views.login_view, name="login"),
     path("sair/", views.logout_view, name="logout"),
+    path("perfil/", views.profile, name="profile"),
     path("confirmar-email/pendente/", views.verification_pending, name="verification-pending"),
     path("confirmar-email/reenviar/", views.resend_verification, name="resend-verification"),
     path("confirmar-email/<str:token>/", views.verify_email, name="verify-email"),

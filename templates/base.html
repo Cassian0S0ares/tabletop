@@ -12,7 +12,7 @@
     <a class="brand" href="{% url 'tables:list' %}">🎲 Tabletop</a>
     <nav>
       {% if user.is_authenticated %}
-        <span class="who">{{ user.display_name }}</span>
+        <a class="who" href="{% url 'accounts:profile' %}" title="Meu perfil">{{ user.display_name }}</a>
         <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
           <button class="btn btn-ghost" type="submit">Sair</button>
         </form>

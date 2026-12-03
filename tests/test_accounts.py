@@ -205,3 +205,63 @@ def test_password_reset_survives_smtp_failure(client, smtp_down):
     make_user("ana@example.com")
     resp = client.post(reverse("accounts:password-reset"), {"email": "ana@example.com"})
     assert resp.status_code == 302  # mesma resposta de sucesso, sem 500
+
+
+# --- Perfil (RF-006) ---------------------------------------------------------------------------
+
+
+def test_profile_requires_login(client):
+    resp = client.get(reverse("accounts:profile"))
+    assert resp.status_code == 302
+    assert "/entrar/" in resp["Location"]
+
+
+def test_profile_renames_user(client):
+    user = make_user("ana@example.com", "Ana")
+    client.force_login(user)
+    resp = client.post(
+        reverse("accounts:profile"), {"form": "profile", "display_name": "  Aninha "}
+    )
+    assert resp.status_code == 302
+    user.refresh_from_db()
+    assert user.display_name == "Aninha"
+
+
+def test_profile_rename_notifies_tables(client, monkeypatch):
+    from apps.board import realtime
+    from apps.tables import services as table_services
+
+    user = make_user("ana@example.com", "Ana")
+    table = table_services.create_table(user, "Mina")
+    calls = []
+    monkeypatch.setattr(realtime, "notify_members", lambda table_id, seq: calls.append(table_id))
+    client.force_login(user)
+    client.post(reverse("accounts:profile"), {"form": "profile", "display_name": "Aninha"})
+    assert calls == [table.pk]
+
+
+def test_password_change_requires_current_password(client):
+    user = make_user("ana@example.com", "Ana")
+    client.force_login(user)
+    new = "Outra-senha-bem-forte-42"
+    resp = client.post(
+        reverse("accounts:profile"),
+        {"form": "password", "old_password": "errada", "new_password1": new, "new_password2": new},
+    )
+    assert resp.status_code == 200
+    user.refresh_from_db()
+    assert user.check_password(PASSWORD)
+
+
+def test_password_change_keeps_session(client):
+    user = make_user("ana@example.com", "Ana")
+    client.force_login(user)
+    new = "Outra-senha-bem-forte-42"
+    resp = client.post(
+        reverse("accounts:profile"),
+        {"form": "password", "old_password": PASSWORD, "new_password1": new, "new_password2": new},
+    )
+    assert resp.status_code == 302
+    user.refresh_from_db()
+    assert user.check_password(new)
+    assert client.get(reverse("accounts:profile")).status_code == 200  # continua logado

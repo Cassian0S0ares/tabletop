@@ -73,3 +73,20 @@ def mark_verified(user) -> None:
 
 def verification_expires_in() -> timedelta:
     return timedelta(seconds=settings.EMAIL_VERIFICATION_MAX_AGE)
+
+
+def rename_user(user, display_name: str) -> None:
+    """Troca o nome de exibição (RF-006) e avisa as mesas abertas, que mostram o nome novo."""
+    from django.db import transaction
+
+    from apps.tables.models import TableMember
+    from apps.tables.services import _members_changed
+
+    with transaction.atomic():
+        user.display_name = display_name
+        user.save(update_fields=["display_name"])
+        table_ids = TableMember.objects.filter(
+            user=user, status=TableMember.Status.ACTIVE
+        ).values_list("table_id", flat=True)
+        for table_id in table_ids:
+            _members_changed(table_id)

@@ -1,13 +1,14 @@
 from django.contrib import messages
-from django.contrib.auth import login, logout
+from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import PasswordChangeForm
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import services
-from .forms import EmailLoginForm, SignUpForm
+from .forms import EmailLoginForm, ProfileForm, SignUpForm
 
 
 def _safe_next(request, default: str) -> str:
@@ -94,3 +95,29 @@ def resend_verification(request):
             request, "Não foi possível enviar o e-mail agora. Tente novamente mais tarde."
         )
     return redirect("accounts:verification-pending")
+
+
+@login_required
+def profile(request):
+    """Perfil (RF-006): nome de exibição e troca de senha (exige a senha atual)."""
+    user = request.user
+    which = request.POST.get("form") if request.method == "POST" else None
+    profile_form = ProfileForm(
+        request.POST if which == "profile" else None,
+        initial={"display_name": user.display_name},
+    )
+    password_form = PasswordChangeForm(user, request.POST if which == "password" else None)
+    if which == "profile" and profile_form.is_valid():
+        services.rename_user(user, profile_form.cleaned_data["display_name"])
+        messages.success(request, "Nome atualizado.")
+        return redirect("accounts:profile")
+    if which == "password" and password_form.is_valid():
+        password_form.save()
+        update_session_auth_hash(request, password_form.user)  # continua logado nesta sessão
+        messages.success(request, "Senha alterada.")
+        return redirect("accounts:profile")
+    return render(
+        request,
+        "accounts/profile.html",
+        {"profile_form": profile_form, "password_form": password_form},
+    )

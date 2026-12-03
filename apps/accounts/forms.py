@@ -81,3 +81,12 @@ class SafePasswordResetForm(PasswordResetForm):
             super().send_mail(*args, **kwargs)
         except (OSError, smtplib.SMTPException):
             logger.exception("Falha ao enviar o e-mail de redefinição de senha")
+
+
+class ProfileForm(forms.Form):
+    """Nome de exibição (RF-006)."""
+
+    display_name = forms.CharField(label="Nome de exibição", min_length=2, max_length=30)
+
+    def clean_display_name(self):
+        return self.cleaned_data["display_name"].strip()
