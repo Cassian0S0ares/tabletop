@@ -2,6 +2,7 @@
 // superior esquerdo do mapa, x para a direita, y para baixo (como na especificação, §3.7.3).
 
 import { coveredSquares, formatRemaining, remaining, SHAPE_LABEL, tracePath } from "./areas.js";
+import { activeConditions, conditionName, visualEffects } from "./conditions.js";
 import { KIND_ORDER, SCALE_MAX, SCALE_MIN, visualRect } from "./state.js";
 
 const PALETTE = ["#c0392b", "#d35400", "#b7950b", "#1e8449", "#117a8b", "#2e5fb7", "#7d3c98", "#a04668"];
@@ -23,6 +24,8 @@ export function createRenderer(canvas, store) {
   const images = new Map();
   let dpr = 1;
   let queued = false;
+  let pulsing = false; // há token com efeito pulsante: redesenha continuamente
+  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
   function image(url) {
     if (!url) return null;
@@ -297,6 +300,18 @@ export function createRenderer(canvas, store) {
     const cy = y + item.h / 2;
     const r = (item.w / 2) * 0.92;
     const img = image(item.asset_url);
+    const conds = activeConditions(store, item);
+    const fx = visualEffects(conds);
+    const baseAlpha = ctx.globalAlpha;
+    if (fx.pulse && !reduceMotion) pulsing = true;
+    if (fx.ghost) ctx.globalAlpha = baseAlpha * 0.5; // invisível / escondido
+    drawAuras(fx, cx, cy, r);
+    ctx.save();
+    if (fx.tilt) { // caído: o token "deita" (achatado na vertical)
+      ctx.translate(cx, cy);
+      ctx.scale(1, 0.78);
+      ctx.translate(-cx, -cy);
+    }
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -316,6 +331,12 @@ export function createRenderer(canvas, store) {
     }
     ctx.restore();
     if (!img) label(initials(item.name), cx, cy, item.w * 0.38);
+    if (fx.gray || fx.dim) { // inconsciente, petrificado, morto, paralisado…: apagado
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = fx.gray ? "rgba(70,74,82,.62)" : "rgba(20,22,30,.34)";
+      ctx.fill();
+    }
 
     const selected = store.selectedId === item.id;
     ctx.beginPath();
@@ -323,6 +344,151 @@ export function createRenderer(canvas, store) {
     ctx.lineWidth = selected ? 0.1 : 0.07;
     ctx.strokeStyle = selected ? "#ffffff" : item.can_move && !store.isDm ? "#9b86ff" : "rgba(0,0,0,.65)";
     ctx.stroke();
+    drawConditionRing(conds, cx, cy, r);
+    ctx.restore();
+    ctx.globalAlpha = baseAlpha;
+    drawConditionBadges(conds, item, x, y);
+  }
+
+  // --- Condições e efeitos de status -----------------------------------------------------------
+  /** Brilho externo nas cores dos efeitos que o pedem (fúria pulsa; bênção, aceleração brilham). */
+  function drawAuras(fx, cx, cy, r) {
+    if (!fx.glow.length) return;
+    const beat = fx.pulse && !reduceMotion ? 0.5 + 0.5 * Math.sin(performance.now() / 260) : 0.5;
+    ctx.save();
+    const base = ctx.globalAlpha;
+    fx.glow.forEach((c, i) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 0.1 + i * 0.07, 0, Math.PI * 2);
+      ctx.lineWidth = 0.17;
+      ctx.strokeStyle = c.color;
+      ctx.globalAlpha = base * (c.fx === "pulse" ? 0.25 + 0.5 * beat : 0.4);
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  /** Anel por dentro da borda dividido em fatias, uma cor por condição: com vários efeitos, as
+   *  cores continuam separadas e o conjunto é reconhecível mesmo sem ler os selos. */
+  function drawConditionRing(conds, cx, cy, r) {
+    const n = conds.length;
+    if (!n) return;
+    const ringR = r - 0.07;
+    ctx.save();
+    ctx.lineWidth = 0.1;
+    ctx.lineCap = "butt";
+    if (n === 1) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = conds[0].color;
+      ctx.stroke();
+    } else {
+      const slice = (Math.PI * 2) / n;
+      const gap = Math.min(0.18, slice / 3);
+      conds.forEach((c, i) => {
+        const start = -Math.PI / 2 + i * slice + gap / 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringR, start, start + slice - gap);
+        ctx.strokeStyle = c.color;
+        ctx.stroke();
+      });
+    }
+    ctx.restore();
+  }
+
+  const MAX_BADGES = 5;
+  /** Selos com ícone na borda de baixo do token: o ícone distingue o efeito (não só a cor).
+   *  Além de MAX_BADGES, o último selo vira "+N". */
+  function drawConditionBadges(conds, item, x, y) {
+    if (!conds.length) return;
+    const shown = conds.length > MAX_BADGES ? conds.slice(0, MAX_BADGES - 1) : conds;
+    const extra = conds.length - shown.length;
+    const count = shown.length + (extra ? 1 : 0);
+    const rad = Math.min(0.3, Math.max(0.15, item.w * 0.17));
+    const span = item.w * 1.35;
+    const step = count > 1 ? Math.min(rad * 2.1, (span - rad * 2) / (count - 1)) : 0;
+    const startX = x + item.w / 2 - (step * (count - 1)) / 2;
+    const by = y + item.h - rad * 0.25;
+    const badge = (i, color, glyph, scale) => {
+      const bx = startX + i * step;
+      ctx.beginPath();
+      ctx.arc(bx, by, rad, 0, Math.PI * 2);
+      ctx.fillStyle = "#0f1117";
+      ctx.fill();
+      ctx.lineWidth = rad * 0.28;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      label(glyph, bx, by + rad * 0.04, rad * scale);
+      return bx;
+    };
+    shown.forEach((c, i) => {
+      const bx = badge(i, c.color, c.icon, 1.2);
+      if (c.level) { // exaustão: o nível aparece num cantinho do selo
+        ctx.beginPath();
+        ctx.arc(bx + rad * 0.75, by - rad * 0.75, rad * 0.55, 0, Math.PI * 2);
+        ctx.fillStyle = c.color;
+        ctx.fill();
+        label(String(c.level), bx + rad * 0.75, by - rad * 0.72, rad * 0.8);
+      }
+    });
+    if (extra) badge(shown.length, "#adb5bd", `+${extra}`, 0.95);
+  }
+
+  /** Legenda do token selecionado: nomes de todas as condições, sem precisar abrir o painel. */
+  function drawConditionLegend(item, x, y) {
+    const conds = activeConditions(store, item);
+    if (!conds.length) return;
+    const v = view();
+    const FONT = 13; // px de tela, independente do zoom
+    const PAD = 8;
+    const LINE = FONT * 1.55;
+    const MAX_W = Math.min(300, canvas.width / dpr - 16);
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = `600 ${FONT}px system-ui, sans-serif`;
+    // Junta os efeitos em linhas que cabem em MAX_W (quebra por item, nunca no meio do nome)
+    const lines = [[]];
+    let used = 0;
+    const widths = conds.map((c) => ctx.measureText(`${c.icon} ${conditionName(c)}`).width + 26);
+    conds.forEach((c, i) => {
+      if (used + widths[i] > MAX_W - PAD * 2 && lines.at(-1).length) {
+        lines.push([]);
+        used = 0;
+      }
+      lines.at(-1).push(i);
+      used += widths[i];
+    });
+    const boxW = Math.min(MAX_W, Math.max(...lines.map((l) => l.reduce((s, i) => s + widths[i], 0))) + PAD * 2);
+    const boxH = lines.length * LINE + PAD;
+    const cx = v.ox + (x + item.w / 2) * v.scale;
+    // Abaixo do token (acima ficam a barra de ações e as alças); sem espaço, vai para cima
+    let top = v.oy + (y + item.h) * v.scale + 24;
+    if (top + boxH > canvas.height / dpr - 6) top = v.oy + y * v.scale - boxH - 8;
+    const left = Math.max(6, Math.min(canvas.width / dpr - boxW - 6, cx - boxW / 2));
+    ctx.beginPath();
+    ctx.roundRect(left, top, boxW, boxH, 10);
+    ctx.fillStyle = "rgba(15, 17, 23, 0.92)";
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(255,255,255,.25)";
+    ctx.stroke();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    lines.forEach((line, row) => {
+      let px = left + PAD;
+      const py = top + PAD / 2 + LINE * row + LINE / 2;
+      for (const i of line) {
+        const c = conds[i];
+        ctx.beginPath();
+        ctx.arc(px + 4, py, 4, 0, Math.PI * 2); // pastilha na cor do efeito (igual ao anel)
+        ctx.fillStyle = c.color;
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${c.icon} ${conditionName(c)}`, px + 12, py + 1);
+        px += widths[i];
+      }
+    });
+    ctx.restore();
   }
 
   function drawBadges(item, x, y) {
@@ -427,6 +593,7 @@ export function createRenderer(canvas, store) {
 
   function draw() {
     queued = false;
+    pulsing = false;
     const animating = stepRemote();
     const { cols, rows } = store.map || { cols: 0, rows: 0 };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -477,6 +644,8 @@ export function createRenderer(canvas, store) {
 
     drawAffected(areas);
     drawAreaLabels(areas);
+    const picked = store.selected();
+    if (picked?.kind === "token") drawConditionLegend(picked, ...position(picked));
 
     const selRaw = store.selected();
     const sel = selRaw && eff(selRaw);
@@ -495,7 +664,7 @@ export function createRenderer(canvas, store) {
       drawHandles(sel);
       drawRotateIcons(sel);
     }
-    if (animating) request();
+    if (animating || pulsing) request();
   }
 
   store.subscribe(request);

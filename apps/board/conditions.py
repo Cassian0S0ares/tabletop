@@ -13,6 +13,8 @@ o cliente só desenha. Cada entrada tem:
 Exaustão guarda o nível junto da chave ("exhaustion:3", níveis de 1 a 6).
 """
 
+# ruff: noqa: E501
+
 MAX_PER_TOKEN = 12
 EXHAUSTION = "exhaustion"
 EXHAUSTION_LEVELS = 6

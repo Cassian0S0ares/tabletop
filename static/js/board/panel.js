@@ -178,6 +178,7 @@ export function createPanel(root, store, actions) {
       : h("div", { class: "grid2" }, field("Largura", numberInput(item.w, (v) => { edit.w = v; }, { step: "0.25", min: "0.25" })), field("Altura", numberInput(item.h, (v) => { edit.h = v; }, { step: "0.25", min: "0.25" })));
     return h("div", { class: "card-inner" },
       h("h3", {}, `${KIND_LABEL[item.kind]}: ${item.name}`),
+      conditionsBlock(item),
       field("Nome", textInput(item.name, (v) => { edit.name = v; })),
       size,
       h("div", { class: "grid2" },
@@ -188,7 +189,6 @@ export function createPanel(root, store, actions) {
         field("Camada (z)", numberInput(item.z, (v) => { edit.z = v; }, { step: "1" }))),
       field("Cor (sem imagem)", h("input", { type: "color", value: item.color || "#7c5cff", onInput: (e) => { edit.color = e.target.value; } })),
       field("Imagem", imagePicker(store, item.asset_id, (id) => { edit.asset_id = id; }, { allowNone: item.kind !== "map_image" })),
-      conditionsBlock(item),
       check("Travado (só o mestre move)", item.locked, (v) => { edit.locked = v; }),
       check("Visível para os jogadores", item.visible_to_players, (v) => { edit.visible_to_players = v; }),
       item.kind !== "map_image" && field("Quem controla", controllersBox(edit.controller_ids, (ids) => { edit.controller_ids = ids; })),
