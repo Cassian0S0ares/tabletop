@@ -2,20 +2,24 @@
 <html lang="pt-br">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}Tabletop{% endblock %} — Tabletop</title>
   {% load static %}
   <link rel="icon" type="image/svg+xml" href="{% static 'img/favicon.svg' %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
-<body>
+<body class="atlas">
   <header class="topbar">
-    <a class="brand" href="{% url 'tables:list' %}">🎲 Tabletop</a>
-    <nav>
+    <a class="brand" href="{% url 'tables:list' %}"><img src="{% static 'img/favicon.svg' %}" width="38" height="38" alt="">Tabletop</a>
+    <nav aria-label="Navegação principal">
       {% if user.is_authenticated %}
         <a class="who" href="{% url 'accounts:profile' %}" title="Meu perfil">{{ user.display_name }}</a>
         <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
-          <button class="btn btn-ghost" type="submit">Sair</button>
+          <button class="btn btn-ghost logout-button" type="submit" aria-label="Sair" title="Sair">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <path d="M13 4h6a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-6M10 8l4 4-4 4m4-4H3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
         </form>
       {% else %}
         <a class="btn btn-ghost" href="{% url 'accounts:login' %}">Entrar</a>
@@ -31,13 +35,16 @@
     </div>
   {% endif %}
 
-  <main class="container">
+  <main class="container {% block layout %}document{% endblock %} {% block scene %}{% endblock %}" id="conteudo">
+    <div class="engraving" aria-hidden="true"></div>
+    <div class="sheet">
     {% if messages %}
       <ul class="messages" role="status">
         {% for message in messages %}<li class="msg msg-{{ message.tags }}">{{ message }}</li>{% endfor %}
       </ul>
     {% endif %}
     {% block content %}{% endblock %}
+    </div>
   </main>
 </body>
 </html>

@@ -160,7 +160,19 @@ function showConnection(status, info) {
 function renderPresence() {
   const el = document.getElementById("presence");
   const online = store.members.filter((m) => store.online.has(m.id));
-  el.textContent = `👥 ${online.length}`;
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  const head = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  head.setAttribute("cx", "12");
+  head.setAttribute("cy", "8");
+  head.setAttribute("r", "3.25");
+  const shoulders = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  shoulders.setAttribute("d", "M5.5 20v-1.7a6.5 6.5 0 0 1 13 0V20z");
+  icon.append(head, shoulders);
+  const count = document.createElement("span");
+  count.textContent = String(online.length);
+  el.replaceChildren(icon, count);
   el.title = online.length ? `Online: ${online.map((m) => m.display_name).join(", ")}` : "Ninguém online";
 }
 store.subscribe((kind) => kind === "data" && renderPresence());
@@ -545,6 +557,27 @@ createToolbar(panelEl.parentElement, canvas, store, actions);
 
 const rect = () => canvas.getBoundingClientRect();
 const on = (id, fn) => document.getElementById(id).addEventListener("click", fn);
+const toolToggle = document.getElementById("tools-toggle");
+const toolOptions = document.getElementById("map-options");
+function closeOptions(returnFocus = false) {
+  if (toolToggle.getAttribute("aria-expanded") !== "true") return;
+  toolToggle.setAttribute("aria-expanded", "false");
+  if (returnFocus) toolToggle.focus();
+}
+toolToggle.addEventListener("click", () => {
+  const open = toolToggle.getAttribute("aria-expanded") === "true";
+  toolToggle.setAttribute("aria-expanded", String(!open));
+});
+toolOptions.addEventListener("click", () => closeOptions(true));
+document.addEventListener("pointerdown", (event) => {
+  if (!toolToggle.contains(event.target) && !toolOptions.contains(event.target)) closeOptions();
+});
+document.addEventListener("focusin", (event) => {
+  if (event.target !== toolToggle && !toolOptions.contains(event.target)) closeOptions();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeOptions(true);
+});
 on("btn-zoom-in", () => renderer.zoomAt(1.25, rect().width / 2, rect().height / 2));
 on("btn-zoom-out", () => renderer.zoomAt(0.8, rect().width / 2, rect().height / 2));
 on("btn-fit", () => renderer.fit());

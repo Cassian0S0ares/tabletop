@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Entrar{% endblock %}
+{% block scene %}scene-travessia{% endblock %}
+{% block layout %}folio{% endblock %}
 {% block content %}
-<h1>Entrar</h1>
+<h1>Entrar no Tabletop</h1>
 <form method="post" class="card" novalidate>{% csrf_token %}
   <input type="hidden" name="next" value="{{ next }}">
   {{ form.as_p }}

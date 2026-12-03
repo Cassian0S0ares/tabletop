@@ -1,0 +1,25 @@
+:root {
+  --desk: #172e28;
+  --binding: #213e34;
+  --brass: #d4b578;
+  --linen: #f4ebd6;
+  --leaf: #fff8e8;
+  --ink: #24372d;
+  --faded: #615e4d;
+  --ruling: #c2b599;
+  --wax: #833a2d;
+  --red-ink: #722a20;
+  --gold-ink: #78581f;
+  --font-display: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --font-body: "Segoe UI", system-ui, sans-serif;
+  --bg: var(--linen);
+  --panel: var(--leaf);
+  --line: var(--ruling);
+  --text: var(--ink);
+  --muted: var(--faded);
+  --accent: var(--binding);
+  --accent-2: var(--desk);
+  --danger: var(--red-ink);
+  --ok: #366344;
+  --warn: var(--gold-ink);
+}

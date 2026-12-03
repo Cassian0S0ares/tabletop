@@ -1,19 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Minhas mesas{% endblock %}
+{% block scene %}scene-estalagem{% endblock %}
+{% block layout %}folio{% endblock %}
 {% block content %}
-<div class="row between">
   <h1>Minhas mesas</h1>
   <div class="row">
     <a class="btn btn-ghost" href="{% url 'tables:join-code' %}">Entrar com código</a>
     <a class="btn" href="{% url 'tables:create' %}">Nova mesa</a>
   </div>
-</div>
+<ul class="register">
 {% for m in memberships %}
-  <a class="card row between" href="{% url 'tables:detail' m.table_id %}" style="text-decoration:none;color:inherit">
-    <strong>{{ m.table.name }}</strong>
-    <span class="badge {% if m.is_dm %}badge-dm{% endif %}">{{ m.get_role_display }}</span>
-  </a>
+  <li><a href="{% url 'tables:detail' m.table_id %}">
+    <span><strong>{{ m.table.name }}</strong><small>{{ m.get_role_display }}</small></span>
+    <span aria-hidden="true">→</span>
+  </a></li>
 {% empty %}
-  <div class="card muted">Você ainda não participa de nenhuma mesa. Crie uma ou entre com um código de convite.</div>
+  <li class="empty">Você ainda não participa de nenhuma mesa. Crie uma ou entre com um código de convite.</li>
 {% endfor %}
+</ul>
 {% endblock %}

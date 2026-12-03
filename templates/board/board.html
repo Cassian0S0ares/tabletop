@@ -16,17 +16,22 @@
     <button class="conn" id="conn" type="button" data-state="connecting" title="Conectando…" aria-label="Conexão: Conectando…"></button>
     <span class="presence" id="presence" title="Quem está online"></span>
     <span class="spacer"></span>
-    <button class="btn btn-ghost btn-sm" id="btn-area" type="button" title="Área de efeito (magia)">◎ Área</button>
-    <button class="btn btn-ghost btn-sm" id="btn-add-map" type="button" hidden title="Adicionar imagem de mapa (ou arraste o arquivo para o tabuleiro)">🗺 Mapa</button>
-    <input type="file" id="map-file" accept="image/png,image/jpeg,image/webp" hidden>
-    <button class="btn btn-ghost btn-sm" id="btn-center" type="button" title="Centralizar no meu token">◎</button>
-    <button class="btn btn-ghost btn-sm" id="btn-zoom-out" type="button" aria-label="Diminuir zoom">−</button>
-    <button class="btn btn-ghost btn-sm" id="btn-zoom-in" type="button" aria-label="Aumentar zoom">+</button>
-    <button class="btn btn-ghost btn-sm" id="btn-fit" type="button" title="Ajustar o mapa à tela">⤢</button>
-    <button class="btn btn-ghost btn-sm" id="btn-grid" type="button" aria-pressed="true" title="Mostrar/ocultar grade (G)">▦</button>
-    <button class="btn btn-ghost btn-sm" id="btn-refresh" type="button" title="Atualizar estado">↻</button>
     <button class="btn btn-sm" id="btn-panel" type="button" aria-expanded="false" aria-controls="panel">Painel</button>
   </header>
+  <nav class="instruments" aria-label="Ferramentas do mapa">
+    <button class="btn btn-ghost btn-sm" id="btn-area" type="button" title="Área de efeito (magia)">◎ Área</button>
+    <button class="btn btn-ghost btn-sm" id="btn-add-map" type="button" hidden title="Adicionar imagem de mapa (ou arraste o arquivo para o tabuleiro)">+ Mapa</button>
+    <input type="file" id="map-file" accept="image/png,image/jpeg,image/webp" hidden>
+    <button class="btn btn-ghost btn-sm" id="btn-zoom-out" type="button" aria-label="Diminuir zoom">−</button>
+    <button class="btn btn-ghost btn-sm" id="btn-zoom-in" type="button" aria-label="Aumentar zoom">+</button>
+    <button class="btn btn-ghost btn-sm tools-toggle" type="button" id="tools-toggle" aria-expanded="false" aria-controls="map-options">Mais ▾</button>
+    <div class="extra-tools" id="map-options" role="group" aria-label="Opções do mapa">
+    <button class="btn btn-ghost btn-sm" id="btn-center" type="button" aria-label="Centralizar no meu token" title="Centralizar no meu token">◎<small>Token</small></button>
+    <button class="btn btn-ghost btn-sm" id="btn-fit" type="button" aria-label="Ajustar o mapa à tela" title="Ajustar o mapa à tela">⤢<small>Ajustar</small></button>
+    <button class="btn btn-ghost btn-sm" id="btn-grid" type="button" aria-label="Grade" aria-pressed="true" title="Mostrar/ocultar grade (G)">▦<small>Grade</small></button>
+    <button class="btn btn-ghost btn-sm" id="btn-refresh" type="button" aria-label="Atualizar estado" title="Atualizar estado">↻<small>Atualizar</small></button>
+    </div>
+  </nav>
 
   <div class="conn-banner" id="conn-banner" role="status" aria-live="polite" hidden>
     <span></span> <a href="{% url 'tables:list' %}" hidden>Voltar às mesas</a>

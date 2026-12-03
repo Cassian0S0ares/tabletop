@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Entrar com código{% endblock %}
+{% block scene %}scene-correio{% endblock %}
+{% block layout %}folio{% endblock %}
 {% block content %}
 <h1>Entrar com código</h1>
 <form method="post" class="card" novalidate>{% csrf_token %}

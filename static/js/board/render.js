@@ -23,6 +23,7 @@ export function createRenderer(canvas, store) {
   const ctx = canvas.getContext("2d");
   const images = new Map();
   let dpr = 1;
+  let viewport;
   let queued = false;
   let pulsing = false; // há token com efeito pulsante: redesenha continuamente
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -48,8 +49,19 @@ export function createRenderer(canvas, store) {
   function resize() {
     dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const previous = viewport;
+    viewport = { width: rect.width, height: rect.height };
     canvas.width = Math.max(1, Math.round(rect.width * dpr));
     canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    if (previous && store.map && (rect.width !== previous.width || rect.height !== previous.height)) {
+      const [cx, cy] = toWorld(previous.width / 2, previous.height / 2);
+      const v = view();
+      v.scale = clampScale(v.scale * fittedScale(rect) / fittedScale(previous));
+      v.ox = rect.width / 2 - cx * v.scale;
+      v.oy = rect.height / 2 - cy * v.scale;
+      store.changed("view");
+    }
     request();
   }
   new ResizeObserver(resize).observe(canvas);
@@ -66,11 +78,15 @@ export function createRenderer(canvas, store) {
   function fit() {
     const rect = canvas.getBoundingClientRect();
     if (!store.map || !rect.width) return;
-    const scale = clampScale(Math.min(rect.width / store.map.cols, rect.height / store.map.rows) * 0.95);
+    const scale = fittedScale(rect);
     view().scale = scale;
     view().ox = (rect.width - store.map.cols * scale) / 2;
     view().oy = (rect.height - store.map.rows * scale) / 2;
     store.changed("view");
+  }
+
+  function fittedScale(rect) {
+    return clampScale(Math.min(rect.width / store.map.cols, rect.height / store.map.rows) * 0.95);
   }
 
   function zoomAt(factor, px, py) {
@@ -182,7 +198,7 @@ export function createRenderer(canvas, store) {
       const sy = v.oy + cy * v.scale + (ox * 22 * Math.sin(rad) + oy * 22 * Math.cos(rad));
       ctx.beginPath();
       ctx.arc(sx, sy, 13, 0, Math.PI * 2);
-      ctx.fillStyle = "#7c5cff";
+      ctx.fillStyle = "#914937";
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = "#fff";
@@ -215,7 +231,7 @@ export function createRenderer(canvas, store) {
       const sx = v.ox + cx * v.scale;
       const sy = v.oy + cy * v.scale;
       ctx.fillStyle = "#fff";
-      ctx.strokeStyle = "#7c5cff";
+      ctx.strokeStyle = "#914937";
       ctx.lineWidth = 2;
       ctx.fillRect(sx - HANDLE_PX / 2, sy - HANDLE_PX / 2, HANDLE_PX, HANDLE_PX);
       ctx.strokeRect(sx - HANDLE_PX / 2, sy - HANDLE_PX / 2, HANDLE_PX, HANDLE_PX);
@@ -342,7 +358,7 @@ export function createRenderer(canvas, store) {
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.lineWidth = selected ? 0.1 : 0.07;
-    ctx.strokeStyle = selected ? "#ffffff" : item.can_move && !store.isDm ? "#9b86ff" : "rgba(0,0,0,.65)";
+    ctx.strokeStyle = selected ? "#ffffff" : item.can_move && !store.isDm ? "#f2ce81" : "rgba(0,0,0,.65)";
     ctx.stroke();
     drawConditionRing(conds, cx, cy, r);
     ctx.restore();
@@ -605,13 +621,13 @@ export function createRenderer(canvas, store) {
     const animating = stepRemote();
     const { cols, rows } = store.map || { cols: 0, rows: 0 };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#0d0f14";
+    ctx.fillStyle = "#142820";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (!store.map) return;
 
     const v = view();
     ctx.setTransform(dpr * v.scale, 0, 0, dpr * v.scale, dpr * v.ox, dpr * v.oy);
-    ctx.fillStyle = "#1a1d26";
+    ctx.fillStyle = "#32473e";
     ctx.fillRect(0, 0, cols, rows);
 
     const items = store.sortedItems().map(eff);
@@ -633,7 +649,7 @@ export function createRenderer(canvas, store) {
       ctx.stroke();
     }
     ctx.lineWidth = 2 / v.scale;
-    ctx.strokeStyle = "rgba(255,255,255,.45)";
+    ctx.strokeStyle = "#c3b790";
     ctx.strokeRect(0, 0, cols, rows);
 
     const areas = visibleAreas();

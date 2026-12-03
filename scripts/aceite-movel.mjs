@@ -76,6 +76,23 @@ try {
   await page.waitFor(online, 10000, "jogador conectado");
   await page.eval("window.__semRecarregar = true");
 
+  await step("girar a tela preserva o centro e o zoom relativo do mapa", async () => {
+    const camera = `(() => {
+      const { renderer, canvas, store } = window.__tabletop;
+      const x = canvas.clientWidth / 2, y = canvas.clientHeight / 2;
+      const fit = Math.min(x * 2 / store.map.cols, y * 2 / store.map.rows) * .95;
+      return [...renderer.toWorld(x, y), store.view.scale / fit];
+    })()`;
+    await page.eval("window.__tabletop.renderer.zoomAt(1.5, 80, 100)");
+    const expected = await page.eval(camera);
+    for (const [width, height] of [[844, 390], [390, 844]]) {
+      await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 3, mobile: true });
+      await page.waitFor(`innerWidth === ${width} && ${camera}.every((n, i) => Math.abs(n - ${JSON.stringify(expected)}[i]) < .02)`,
+        3000, "câmera após girar a tela");
+    }
+    await page.eval("window.__tabletop.renderer.fit()");
+  });
+
   // 2 --------------------------------------------------------------------------------------------
   await step("2. arrastar o próprio token 5 quadrados", async () => {
     const before = await page.eval(itemOf(player.token));
