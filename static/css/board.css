@@ -254,3 +254,25 @@ html, body.board-body { height: 100%; overflow: hidden; overscroll-behavior: non
   }
   .area-tool-foot { padding-block: 4px; }
 }
+
+.board-body { --desk: #222725; --binding: #292e2b; --panel: #f7f5ef; --line: #d4d2c8; }
+.board-icon { display: inline-block; width: 18px; height: 18px; vertical-align: middle; flex: none; }
+.panel .board-icon, .item-bar .board-icon { filter: brightness(.26); }
+.board-top { border-bottom: 1px solid #464e47; }
+.board-top .btn-ghost { border-color: transparent; }
+.instruments { border-color: #454d46; }
+.instruments .btn { gap: 3px; border-radius: 5px; }
+.panel.open { box-shadow: none; }
+.panel .tabs { gap: 0; padding: 0; }
+.panel .tab { border: 0; border-radius: 0; border-bottom: 2px solid transparent; }
+.panel .tab[aria-selected=true] { background: transparent; color: #234c3c; border-bottom-color: currentColor; font-weight: 700; }
+.panel .item-row { padding: 8px 10px; gap: 12px; margin: 0; background: transparent; border: 0; border-bottom: 1px solid var(--line); }
+.panel .item-row:hover { background: #ebece4; }
+.panel .item-row[aria-current=true] { background: #e1e9df; box-shadow: inset 3px 0 #45674f; }
+.panel .check { font-size: .88rem; font-weight: 500; line-height: 1.4; }
+.panel .check input { flex: none; width: 16px; height: 16px; }
+@media (min-width: 768px) {
+  .instruments { padding: 12px 6px; gap: 6px; }
+  .panel { padding: 18px; }
+  .panel h3 { margin-block: 22px 10px; }
+}

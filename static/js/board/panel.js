@@ -4,11 +4,11 @@
 
 import { describeSize, formatRemaining, remaining, SHAPE_LABEL } from "./areas.js";
 import { activeConditions, catalogOf, conditionName, EXHAUSTION, parseCondition } from "./conditions.js";
-import { h } from "./dom.js";
+import { boardIcon, h } from "./dom.js";
 import { canEditArea } from "./state.js";
 
-const KIND_ICON = { map_image: "🗺", object: "▣", token: "●" };
-const KIND_LABEL = { map_image: "Fundo", object: "Objeto", token: "Token" };
+const KIND_ICON = { map_image: "map", object: "object", token: "token" };
+const KIND_LABEL = { map_image: "Fundo", object: "Objeto", token: "Personagem" };
 const TOKEN_SIZES = [
   [1, "Médio (1×1)"],
   [2, "Grande (2×2)"],
@@ -103,7 +103,7 @@ export function createPanel(root, store, actions) {
     if (!active.length) return h("p", { class: "muted small" }, "Nenhuma condição ativa.");
     return h("ul", { class: "cond-active" }, active.map((c) =>
       h("li", { style: `--cond:${c.color}` },
-        h("span", { class: "cond-icon", "aria-hidden": "true" }, c.icon),
+        h("span", { class: "cond-icon", "aria-hidden": "true" }, boardIcon(c.icon)),
         h("div", {}, h("strong", {}, conditionName(c)), h("p", { class: "muted small" }, c.rule)))));
   }
 
@@ -131,7 +131,7 @@ export function createPanel(root, store, actions) {
         h("div", { class: "cond-grid" }, items.filter((c) => c.group === g.id).map((c) =>
           h("button", { type: "button", class: "cond-chip", style: `--cond:${c.color}`, title: c.rule,
             "aria-pressed": String(current.has(c.key)), onClick: () => toggle(c.key) },
-            h("span", { class: "cond-icon", "aria-hidden": "true" }, c.icon), c.name))),
+            h("span", { class: "cond-icon", "aria-hidden": "true" }, boardIcon(c.icon)), c.name))),
         g.id === "condition" && current.has(EXHAUSTION) && level)));
   }
 
@@ -151,10 +151,10 @@ export function createPanel(root, store, actions) {
     if (!items.length) return h("p", { class: "muted" }, "Nenhum item neste mapa. Crie o primeiro abaixo.");
     return h("div", {}, items.map((i) =>
       h("button", { class: "item-row", type: "button", "aria-current": String(i.id === store.selectedId), onClick: () => actions.select(i.id, true) },
-        h("span", {}, KIND_ICON[i.kind]),
+        boardIcon(KIND_ICON[i.kind]),
         h("span", { class: "grow" }, i.name),
-        i.locked && h("span", { title: "Travado" }, "🔒"),
-        i.visible_to_players === false && h("span", { title: "Oculto dos jogadores" }, "🚫"),
+        i.locked && h("span", { title: "Travado" }, boardIcon("lock")),
+        i.visible_to_players === false && h("span", { title: "Oculto dos jogadores" }, boardIcon("blinded")),
       ),
     ));
   }
@@ -196,6 +196,7 @@ export function createPanel(root, store, actions) {
         h("button", { class: "btn btn-sm", type: "button", onClick: () => actions.saveItem(item, edit) }, "Salvar"),
         item.kind !== "map_image" && h("button", { class: "btn btn-ghost btn-sm", type: "button", onClick: () => actions.duplicateItem(item.id) }, "Duplicar"),
         h("button", { class: "btn btn-danger btn-sm", type: "button", onClick: () => confirm(`Excluir “${item.name}”?`) && actions.deleteItem(item.id) }, "Excluir")),
+      item.asset_id && item.kind !== "map_image" && h("button", { class: "btn btn-ghost btn-sm", type: "button", onClick: () => actions.convertToMap(item) }, "Usar como fundo do mapa"),
     );
   }
 
@@ -206,16 +207,16 @@ export function createPanel(root, store, actions) {
       : h("div", { class: "grid2" }, field("Largura", numberInput(d.w, (v) => { d.w = v; }, { step: "0.25", min: "0.25" })), field("Altura", numberInput(d.h, (v) => { d.h = v; }, { step: "0.25", min: "0.25" })));
     return h("details", { class: "card-inner", open: !store.items.size },
       h("summary", {}, "Novo item"),
-      field("Tipo", select([["token", "Token (personagem/monstro)"], ["object", "Objeto"], ["map_image", "Imagem de mapa (fundo)"]], d.kind, (v) => {
+      field("Tipo", select([["token", "Token (personagem/monstro)"], ["object", "Objeto"]], d.kind, (v) => {
         d.kind = v;
-        // Fundo nasce do tamanho do mapa; os demais começam com 1 quadrado.
-        [d.w, d.h] = v === "map_image" ? [store.map.cols, store.map.rows] : [1, 1];
+        d.asset_id = null;
+        d.w = d.h = 1;
         render();
       })),
       field("Nome", textInput(d.name, (v) => { d.name = v; }, { placeholder: "Ex.: Goblin 1" })),
       sizeControl,
       field("Cor (sem imagem)", h("input", { type: "color", value: d.color || "#7c5cff", onInput: (e) => { d.color = e.target.value; } })),
-      field("Imagem", imagePicker(store, d.asset_id, (id) => { d.asset_id = id; }, { allowNone: d.kind !== "map_image" })),
+      d.kind === "token" && field("Imagem", imagePicker(store, d.asset_id, (id) => { d.asset_id = id; }, { allowNone: true })),
       check("Visível para os jogadores", d.visible, (v) => { d.visible = v; }),
       d.kind !== "map_image" && field("Quem controla", controllersBox(d.controllers, (ids) => { d.controllers = ids; })),
       h("button", { class: "btn btn-sm", type: "button", onClick: async () => {
@@ -320,7 +321,7 @@ export function createPanel(root, store, actions) {
     return h("div", {},
       h("h3", {}, "Meus tokens"),
       mine.length
-        ? mine.map((i) => h("button", { class: "item-row", type: "button", "aria-current": String(i.id === store.selectedId), onClick: () => actions.select(i.id, true) }, h("span", {}, KIND_ICON[i.kind]), h("span", { class: "grow" }, i.name)))
+        ? mine.map((i) => h("button", { class: "item-row", type: "button", "aria-current": String(i.id === store.selectedId), onClick: () => actions.select(i.id, true) }, boardIcon(KIND_ICON[i.kind]), h("span", { class: "grow" }, i.name)))
         : h("p", { class: "muted" }, "O mestre ainda não liberou nenhum token para você."),
       sel && h("div", { class: "card-inner" },
         h("strong", {}, sel.name),
