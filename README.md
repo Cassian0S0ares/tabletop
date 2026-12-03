@@ -19,7 +19,7 @@ A mesa pode ter vários mapas preparados. O mestre escolhe qual fica ativo para 
 | **Preparar o mapa** | Monta cenários com fundos, objetos e tokens. Escolhe o mapa ativo e o que fica visível. | Acompanha o mapa ativo e os itens visíveis. |
 | **Ajustar itens** | Move, gira e redimensiona qualquer item. | Move, gira e redimensiona itens visíveis e destravados. Pode travar ou destravar itens visíveis. |
 | **Personalizar tokens** | Distribui o controle dos tokens e troca suas imagens. | Envia imagens à biblioteca e troca a de tokens visíveis e destravados que controla. |
-| **Marcar áreas** | Posiciona e gerencia qualquer área da mesa. | Lança a partir de um token que controla e gerencia as próprias áreas. |
+| **Marcar áreas** | Posiciona e gerencia qualquer área da mesa e ajusta à mão quem foi atingido. | Lança a partir de um token que controla e gerencia as próprias áreas. |
 
 ## Áreas de efeito
 
@@ -27,7 +27,7 @@ Uma **Bola de Fogo** de 6 m de raio alcança quatro quadrados a partir do centro
 
 ![Diagrama em grade de uma Bola de Fogo. Dois tokens têm o centro dentro do raio de quatro quadrados. Um terceiro tem o centro fora do círculo.](docs/assets/battlefield.svg)
 
-A regra usa o **centro de cada quadrado que o token ocupa**, incluindo centros sobre a borda da forma. Basta um deles cair na área para o token entrar na lista. O servidor faz o cálculo e o mestre também vê os tokens ocultos que foram atingidos. [Regra no código](apps/board/geometry.py)
+A regra usa o **centro de cada quadrado que o token ocupa**, incluindo centros sobre a borda da forma. Basta um deles cair na área para o token entrar na lista. Ao criar a área, dá para trocar a regra por **qualquer parte**: aí basta a forma cobrir um pedaço do token. O mestre ainda pode incluir ou tirar tokens à mão, e eles aparecem marcados como *manual*. O servidor faz o cálculo e o mestre também vê os tokens ocultos que foram atingidos. [Regra no código](apps/board/geometry.py)
 
 | Forma | Medidas no tabuleiro |
 | --- | --- |
@@ -87,7 +87,7 @@ python manage.py runserver
 | `EMAIL_HOST` e opções `EMAIL_*` | Para enviar e-mails por SMTP. Com `EMAIL_HOST` vazio, os e-mails saem no console. |
 | `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS` e `DJANGO_CSRF_TRUSTED_ORIGINS` | Para configurar chave, modo de execução, hosts e origens da aplicação. |
 
-Para hospedar a aplicação, use um servidor ASGI com HTTPS/WSS, armazenamento persistente e as credenciais no ambiente. [Arquivo de exemplo](.env.example)
+Para hospedar a aplicação, use um servidor ASGI com HTTPS/WSS, armazenamento persistente e as credenciais no ambiente. O passo a passo, com proxy para o WebSocket e as opções `DJANGO_SECURE_*` (HSTS e redirecionamento para HTTPS), está no [guia de implantação](docs/IMPLANTACAO.md). [Arquivo de exemplo](.env.example)
 
 </details>
 
@@ -119,6 +119,8 @@ python -m ruff format --check .
 
 A suíte usa SQLite em memória por padrão. Para rodar os cenários que precisam de PostgreSQL, defina `TEST_DATABASE_URL` com a URL de um banco exclusivo para testes, como faz o [CI](.github/workflows/ci.yml).
 
+Com Node 22+ e o Chrome, `scripts/` traz o teste de carga leve, o ponta a ponta (mestre move, jogador vê, reconexão) e o roteiro móvel emulado. [Como rodar](docs/IMPLANTACAO.md#testes-além-do-pytest)
+
 ## Estado do projeto
 
-Contas, convites, tabuleiro compartilhado e áreas de efeito já estão disponíveis. A próxima fase do MVP reúne validação em celular, testes de sessão e preparação para hospedagem. Rolagem de dados, chat, iniciativa, névoa de guerra e importação de fichas estão no planejamento pós-MVP. [Fases e critérios de aceite](docs/ESPECIFICACAO.md#11-divisão-em-fases-de-entrega)
+Contas, convites, tabuleiro compartilhado, áreas de efeito e condições nos tokens já estão disponíveis. A fase de acabamento do MVP está implementada (perfil, duplicar itens, cabeçalhos de segurança, testes de carga, ponta a ponta e móvel emulado); faltam o roteiro em celulares de verdade e uma sessão real com o grupo. Rolagem de dados, chat, iniciativa, névoa de guerra e importação de fichas estão no planejamento pós-MVP. [Fases e critérios de aceite](docs/ESPECIFICACAO.md#11-divisão-em-fases-de-entrega)
