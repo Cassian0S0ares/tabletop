@@ -1,31 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="425" viewBox="0 0 1120 425" role="img" aria-labelledby="title desc"><title id="title">Um mapa para a sua campanha</title><desc id="desc">Esboço de masmorra em papel quadriculado com tokens e exemplo de área de efeito.</desc>
-<defs><pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" stroke="#a99d85" stroke-width=".65" opacity=".42" fill="none"/></pattern><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><path d="M0 0V8" stroke="#73624c" stroke-width=".7" opacity=".28"/></pattern></defs>
-<rect width="1120" height="425" rx="5" fill="#eee9dd"/>
-<g transform="translate(32 31)">
-<rect width="672" height="336" fill="#f7f2e6" stroke="#b9ab92"/><rect width="672" height="336" fill="url(#grid)"/>
-<path d="M29 29 253 28 252 84 365 85 364 29 589 28 588 252 504 253 504 307 280 308 279 224 168 224 169 307 28 307Z" fill="none" stroke="#b4a388" stroke-width="16" stroke-linejoin="round"/>
-<path d="M29 29 253 28 252 84 365 85 364 29 589 28 588 252 504 253 504 307 280 308 279 224 168 224 169 307 28 307Z" fill="none" stroke="url(#hatch)" stroke-width="14" stroke-linejoin="round"/>
-<g stroke="#5a5143" stroke-width="2.5" fill="none" stroke-linejoin="round" stroke-linecap="round">
-<path d="M28 28 252 28 252 84 364 84 364 28 588 28 588 252 504 252 504 308 280 308 280 224 168 224 168 308 28 308Z"/>
-<path d="M140 28v56h112M28 168h56m28 0h56V84M364 84v56h84m28 0h112M280 224v-56h28m28 0h28v56h84m28 0h28v84"/>
-<path d="M84 168v-28a28 28 0 0 1 28 28M448 140v-28a28 28 0 0 1 28 28M308 168v28a28 28 0 0 0 28-28" stroke-width="1.1"/>
-<path d="M55 43h52v28H55zM55 57h52M398 42h56v28h-56zM426 42v28"/>
-<path d="m55 251 14-14 14 14-14 14zM573 78l-14-14-14 14 14 14z" stroke-width="1.1"/>
-<path d="M182 96l7-5m4 8 7-5m-18 13 6-5M520 278l8-6m0 13 8-6" stroke="#a69880" stroke-width="1.1"/>
-</g>
-<circle cx="448" cy="168" r="84" fill="#ad7253" fill-opacity=".14" stroke="#a26143" stroke-width="1.6" stroke-dasharray="5 4"/>
-<path d="M442 168h12m-6-6v12" stroke="#a26143" stroke-width="1.5"/>
-<g><circle cx="70" cy="126" r="12" fill="#728677" stroke="#40574b" stroke-width="1.3"/><text x="70" y="130" font-family="Georgia,serif" font-size="12" text-anchor="middle" fill="#fff">1</text></g><g><circle cx="126" cy="210" r="12" fill="#728677" stroke="#40574b" stroke-width="1.3"/><text x="126" y="214" font-family="Georgia,serif" font-size="12" text-anchor="middle" fill="#fff">2</text></g><g><circle cx="210" cy="182" r="12" fill="#728677" stroke="#40574b" stroke-width="1.3"/><text x="210" y="186" font-family="Georgia,serif" font-size="12" text-anchor="middle" fill="#fff">3</text></g><g><circle cx="238" cy="126" r="12" fill="#728677" stroke="#40574b" stroke-width="1.3"/><text x="238" y="130" font-family="Georgia,serif" font-size="12" text-anchor="middle" fill="#fff">4</text></g>
-<g><circle cx="420" cy="154" r="17" fill="none" stroke="#a26143" stroke-width="1.3"/><circle cx="420" cy="154" r="11" fill="#a47564" stroke="#704c3d" stroke-width="1.3"/><path d="M416 150l8 8m0-8-8 8" stroke="#fff5e4" stroke-width="1.5"/></g><g><circle cx="490" cy="210" r="17" fill="none" stroke="#a26143" stroke-width="1.3"/><circle cx="490" cy="210" r="11" fill="#a47564" stroke="#704c3d" stroke-width="1.3"/><path d="M486 206l8 8m0-8-8 8" stroke="#fff5e4" stroke-width="1.5"/></g><g><circle cx="546" cy="98" r="11" fill="#a47564" stroke="#704c3d" stroke-width="1.3"/><path d="M542 94l8 8m0-8-8 8" stroke="#fff5e4" stroke-width="1.5"/></g>
-<g transform="translate(632 280)" stroke="#786950" fill="none" stroke-width="1.3"><path d="M0-20 5-3 17 0 5 4 0 20-5 4-17 0-5-3Z"/><path d="M0-20V20M-17 0h34"/><text x="0" y="-24" fill="#786950" stroke="none" font-family="Georgia,serif" font-size="11" text-anchor="middle">N</text></g>
-<g font-family="Arial,sans-serif" font-size="11" fill="#63594b"><circle cx="5" cy="356" r="4" fill="#728677"/><text x="15" y="360">Jogadores</text><circle cx="105" cy="356" r="4" fill="#a47564"/><text x="115" y="360">Inimigos</text><circle cx="191" cy="356" r="5" fill="none" stroke="#a26143"/><text x="202" y="360">Área de magia</text><text x="672" y="360" text-anchor="end">1 quadrado = 1,5 m</text></g>
-</g>
-<path d="M730 31v336" stroke="#c6bba6"/>
-<g transform="translate(762 48)" font-family="Georgia,serif" fill="#3b362d">
-<text font-family="Arial,sans-serif" font-size="11" letter-spacing="2" fill="#806b50">NOTAS DE CAMPANHA</text>
-<text y="48" font-size="30">O mestre</text>
-<g font-family="Arial,sans-serif" font-size="15" fill="#625849"><text y="75">Prepara mapas, NPCs e objetos.</text><text y="99">Define quem controla cada token.</text><text y="123">Convida e gerencia jogadores.</text></g>
-<path d="M0 149h310" stroke="#c6bba6"/>
-<text y="191" font-size="30">Os jogadores</text>
-<g font-family="Arial,sans-serif" font-size="15" fill="#625849"><text y="218">Entram na mesa por convite.</text><text y="242">Movem os próprios personagens.</text><text y="266">Acompanham a sessão em tempo real.</text></g>
-<text y="324" font-size="13" font-style="italic" fill="#806b50">Esboço conceitual do tabuleiro.</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="342" viewBox="0 0 960 342" role="img" aria-labelledby="title desc">
+  <title id="title">Bola de Fogo na grade</title>
+  <desc id="desc">Um círculo com raio de quatro quadrados cobre o centro de dois tokens. Um terceiro token encosta na área, mas seu centro fica fora.</desc>
+  <defs>
+    <pattern id="grid" x="32" y="27" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M36 0H0v36" fill="none" stroke="#67848a" stroke-opacity=".55"/>
+    </pattern>
+    <g id="hit">
+      <circle r="13" fill="#392d28" stroke="#f3ae85" stroke-width="2"/>
+      <circle r="3" fill="#f3ae85"/>
+    </g>
+    <g id="miss">
+      <circle r="13" fill="#1b2a31" stroke="#abc6be" stroke-width="2"/>
+      <path d="M-4 0h8" stroke="#abc6be" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g id="origin" stroke="#f4e6cc" stroke-width="1.5">
+      <circle r="6" fill="#2b3030"/>
+      <path d="M0-10v4m0 12v4M-10 0h4m12 0h4" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <rect x=".5" y=".5" width="959" height="341" rx="15.5" fill="#161f27" stroke="#526b6b"/>
+  <rect x="32" y="27" width="432" height="288" fill="#1b2b33"/>
+
+  <!-- Quadrados selecionados pela posição do centro, em faixas horizontais. -->
+  <path d="M176 27h144v36h-144zm-36 36h216v36H140zm-36 36h288v144H104zm36 144h216v36H140zm36 36h144v36H176Z"
+        fill="#c9835a" fill-opacity=".2"/>
+  <rect x="32" y="27" width="432" height="288" fill="url(#grid)" stroke="#526b6b"/>
+  <circle cx="248" cy="171" r="144" fill="none" stroke="#f3ae85" stroke-width="1.8" stroke-dasharray="5 5"/>
+  <path d="M248 171h144m0-7v14" fill="none" stroke="#f3ae85" stroke-width="1.5" stroke-linecap="round"/>
+  <use href="#origin" x="248" y="171"/>
+  <use href="#hit" x="194" y="117"/>
+  <use href="#hit" x="302" y="225"/>
+  <use href="#miss" x="374" y="81"/>
+
+  <path d="M496 27v288M532 139h374" fill="none" stroke="#496066"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="532" y="87" fill="#f2e8d2" font-family="Georgia, 'Liberation Serif', serif" font-size="52">Bola de Fogo</text>
+    <text x="534" y="120" fill="#b7c9c1" font-size="22">Raio de 4 quadrados · 6 m</text>
+    <use href="#origin" x="546" y="177"/>
+    <text x="576" y="184" fill="#e0e8de" font-size="22">Origem da área</text>
+    <use href="#hit" x="546" y="220"/>
+    <text x="576" y="227" fill="#e0e8de" font-size="22">Centro dentro · atingido</text>
+    <use href="#miss" x="546" y="263"/>
+    <text x="576" y="270" fill="#e0e8de" font-size="22">Centro fora</text>
+  </g>
+</svg>
