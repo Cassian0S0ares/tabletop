@@ -26,7 +26,8 @@ GROUPS = [
     ("spell", "Magias e estados"),
 ]
 
-# (key, name, icon, color, group, rule, fx)
+# (key, name, icon, color, group, rule, fx); tabela alinhada à mão, fora do formatador
+# fmt: off
 _ROWS = [
     # --- Condições do D&D 5e ---
     ("blinded", "Cego", "🙈", "#8e9aaf", "condition",
@@ -113,6 +114,7 @@ _ROWS = [
     ("dodging", "Esquivando", "🌀", "#69db7c", "spell",
      "Ação Esquivar: ataques contra ele têm desvantagem e tem vantagem em salvaguardas de Des.", None),
 ]
+# fmt: on
 
 CATALOG = [
     {"key": k, "name": n, "icon": i, "color": c, "group": g, "rule": r, "fx": fx}
