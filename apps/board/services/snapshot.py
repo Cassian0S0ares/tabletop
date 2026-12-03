@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from apps.tables.models import Table, TableMember
 
-from .. import permissions, presence
+from .. import conditions, permissions, presence
 from ..models import AreaEffect, Asset, Map, MapItem
 
 
@@ -41,11 +41,13 @@ def serialize_item(item: MapItem, member: TableMember, controller_ids: set | Non
         "asset_url": asset_url(item.asset) if item.asset_id else None,
         "color": item.color,
         "locked": item.locked,
+        "conditions": item.conditions or [],
         "version": item.version,
         # Conveniência para a interface; o servidor revalida em toda ação.
         "can_move": permissions.can_move_item(member, item, controller_ids),
         "can_adjust": permissions.can_adjust_item(member, item),
         "can_set_image": permissions.can_set_item_image(member, item, controller_ids),
+        "can_set_conditions": permissions.can_set_conditions(member, item, controller_ids),
     }
     if member.is_dm:
         data["visible_to_players"] = item.visible_to_players
@@ -119,7 +121,10 @@ def build_snapshot(member: TableMember) -> dict:
             for a in Asset.objects.filter(table=table).select_related("uploaded_by")
         ],
         "areas": _areas(active_map, member),
-        "config": {"px_per_square": settings.BOARD_PX_PER_SQUARE},
+        "config": {
+            "px_per_square": settings.BOARD_PX_PER_SQUARE,
+            "conditions": conditions.catalog_payload(),
+        },
         "seq": table.seq,
         "server_time": timezone.now().isoformat().replace("+00:00", "Z"),
     }

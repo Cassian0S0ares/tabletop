@@ -84,6 +84,8 @@ class MapItem(models.Model):
     color = models.CharField(max_length=7, blank=True, default="")
     visible_to_players = models.BooleanField(default=True)
     locked = models.BooleanField(default=False)
+    # Condições e efeitos de status (chaves de conditions.py; exaustão como "exhaustion:N")
+    conditions = models.JSONField(default=list, blank=True)
     # Controle otimista de concorrência: +1 a cada alteração.
     version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)

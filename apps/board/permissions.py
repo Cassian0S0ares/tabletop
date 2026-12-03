@@ -56,6 +56,17 @@ def can_set_item_image(
     )
 
 
+def can_set_conditions(
+    member: TableMember, item: MapItem, controller_ids: set | None = None
+) -> bool:
+    """Marcar condições: o mestre em qualquer token; o jogador nos tokens que controla."""
+    if not _active(member) or item.kind != MapItem.Kind.TOKEN:
+        return False
+    if member.is_dm:
+        return True
+    return item.visible_to_players and controls_item(member, item, controller_ids)
+
+
 def can_manage_board(member: TableMember) -> bool:
     """Criar/editar/excluir itens e mapas, gerar convites, etc."""
     return _active(member) and member.is_dm

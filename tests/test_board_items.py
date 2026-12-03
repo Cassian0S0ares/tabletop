@@ -502,3 +502,91 @@ def test_duplicate_api(login, dm_user, dm_member, mk_item):
     resp = client.post(url, content_type="application/json")
     assert resp.status_code == 200
     assert resp.json()["item"]["name"] == "Orc 2"
+
+
+# --- Condições e efeitos de status ----------------------------------------------------------------
+
+
+def test_dm_sets_conditions_and_snapshot_carries_catalog(dm_member, mk_item):
+    item = mk_item()
+    updated, _ = items.set_item_conditions(
+        dm_member, item.pk, ["rage", "poisoned", "exhaustion:3", "rage"], 1
+    )
+    assert updated.conditions == ["rage", "poisoned", "exhaustion:3"]  # sem repetição
+    snap = build_snapshot(dm_member)
+    assert snap["items"][0]["conditions"] == ["rage", "poisoned", "exhaustion:3"]
+    keys = {c["key"] for c in snap["config"]["conditions"]["items"]}
+    assert {"rage", "blinded", "exhaustion", "dead"} <= keys
+
+
+def test_player_sets_conditions_only_on_own_token(dm_member, player_member, mk_item):
+    mine = mk_item(controller_ids=[player_member.pk])
+    theirs = mk_item(name="Orc")
+    items.set_item_conditions(player_member, mine.pk, ["prone"], 1)
+    with pytest.raises(BoardError) as exc:
+        items.set_item_conditions(player_member, theirs.pk, ["prone"], 1)
+    assert code_of(exc) == "forbidden"
+
+
+def test_conditions_are_validated(dm_member, mk_item):
+    item = mk_item()
+    for bad in (["voando_alto"], ["exhaustion"], ["exhaustion:7"], ["rage:2"], "rage", [1]):
+        with pytest.raises(BoardError) as exc:
+            items.set_item_conditions(dm_member, item.pk, bad, 1)
+        assert code_of(exc) == "invalid_value"
+    with pytest.raises(BoardError) as exc:
+        items.set_item_conditions(dm_member, item.pk, ["rage"], 99)
+    assert code_of(exc) == "stale_version"
+    cleared, _ = items.set_item_conditions(dm_member, item.pk, [], 1)
+    assert cleared.conditions == []
+
+
+def test_objects_have_no_conditions(dm_member, mk_item):
+    obj = mk_item(kind="object", name="Baú")
+    with pytest.raises(BoardError) as exc:
+        items.set_item_conditions(dm_member, obj.pk, ["prone"], 1)
+    assert code_of(exc) == "forbidden"
+
+
+# --- Condições e efeitos de status ----------------------------------------------------------------
+
+
+def test_dm_sets_conditions_and_snapshot_carries_catalog(dm_member, mk_item):
+    item = mk_item()
+    updated, _ = items.set_item_conditions(
+        dm_member, item.pk, ["rage", "poisoned", "exhaustion:3", "rage"], 1
+    )
+    assert updated.conditions == ["rage", "poisoned", "exhaustion:3"]  # sem repetição
+    snap = build_snapshot(dm_member)
+    assert snap["items"][0]["conditions"] == ["rage", "poisoned", "exhaustion:3"]
+    keys = {c["key"] for c in snap["config"]["conditions"]["items"]}
+    assert {"rage", "blinded", "exhaustion", "dead"} <= keys
+
+
+def test_player_sets_conditions_only_on_own_token(dm_member, player_member, mk_item):
+    mine = mk_item(controller_ids=[player_member.pk])
+    theirs = mk_item(name="Orc")
+    items.set_item_conditions(player_member, mine.pk, ["prone"], 1)
+    with pytest.raises(BoardError) as exc:
+        items.set_item_conditions(player_member, theirs.pk, ["prone"], 1)
+    assert code_of(exc) == "forbidden"
+
+
+def test_conditions_are_validated(dm_member, mk_item):
+    item = mk_item()
+    for bad in (["voando_alto"], ["exhaustion"], ["exhaustion:7"], ["rage:2"], "rage", [1]):
+        with pytest.raises(BoardError) as exc:
+            items.set_item_conditions(dm_member, item.pk, bad, 1)
+        assert code_of(exc) == "invalid_value"
+    with pytest.raises(BoardError) as exc:
+        items.set_item_conditions(dm_member, item.pk, ["rage"], 99)
+    assert code_of(exc) == "stale_version"
+    cleared, _ = items.set_item_conditions(dm_member, item.pk, [], 1)
+    assert cleared.conditions == []
+
+
+def test_objects_have_no_conditions(dm_member, mk_item):
+    obj = mk_item(kind="object", name="Baú")
+    with pytest.raises(BoardError) as exc:
+        items.set_item_conditions(dm_member, obj.pk, ["prone"], 1)
+    assert code_of(exc) == "forbidden"

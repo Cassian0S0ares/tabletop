@@ -16,6 +16,7 @@ from apps.tables.models import TableMember
 
 from .. import leases, permissions, realtime
 from ..models import Asset, ItemControl, Map, MapItem
+from .. import conditions as conditions_catalog
 from . import areas
 from .common import MAX_ITEMS_PER_MAP, bump_seq, get_active_map, lock_table
 from .errors import BoardError
@@ -375,6 +376,24 @@ def set_item_image(member: TableMember, item_id, asset_id, base_version) -> tupl
         raise BoardError("forbidden", "Você não pode trocar a imagem deste item.")
     _check_version(item, member, base_version)
     item.asset = _get_asset(member, asset_id)
+    return _save(item, member)
+
+
+@transaction.atomic
+def set_item_conditions(
+    member: TableMember, item_id, conditions, base_version
+) -> tuple[MapItem, int]:
+    """Substitui a lista de condições do token (mestre, ou jogador no token que controla)."""
+    lock_table(member.table_id)
+    item = _load(member, item_id)
+    if not permissions.can_set_conditions(member, item):
+        raise BoardError("forbidden", "Você não pode alterar as condições deste item.")
+    try:
+        cleaned = conditions_catalog.clean_conditions(conditions)
+    except ValueError as exc:
+        raise BoardError("invalid_value", str(exc)) from None
+    _check_version(item, member, base_version)
+    item.conditions = cleaned
     return _save(item, member)
 
 

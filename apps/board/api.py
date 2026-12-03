@@ -179,6 +179,15 @@ def item_duplicate(request, member, item_id):
 
 
 @api_view("POST")
+def item_set_conditions(request, member, item_id):
+    data = body(request)
+    item, seq = items.set_item_conditions(
+        member, item_id, data.get("conditions"), data.get("base_version")
+    )
+    return _item_response(item, seq, member)
+
+
+@api_view("POST")
 def item_set_image(request, member, item_id):
     data = body(request)
     item, seq = items.set_item_image(
