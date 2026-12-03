@@ -10,6 +10,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.test import Client
+from django.urls import reverse
 
 from apps.board.services import items
 from apps.tables import services as table_services
@@ -38,7 +39,9 @@ class Command(BaseCommand):
         old.delete()
 
         def person(label):
-            user = User.objects.create_user(f"{label}@{DOMAIN}", None, display_name=label[:30])
+            user = User.objects.create_user(
+                f"{label}@{DOMAIN}", None, display_name=label[:30], email_verified=True
+            )
             client = Client()
             client.force_login(user, backend="apps.accounts.backends.EmailBackend")
             return user, client.cookies[settings.SESSION_COOKIE_NAME].value
@@ -64,5 +67,19 @@ class Command(BaseCommand):
                     },
                 )
                 clients.append({"session": session, "token": str(token.pk)})
-            tables.append({"id": str(table.pk), "clients": clients})
+            # Para o roteiro móvel: um token travado (só o mestre move) e alguém que ainda vai
+            # entrar pelo link de convite
+            locked, _ = items.create_item(
+                dm, {"kind": "token", "name": "Pedra", "x": 2, "y": 8, "locked": True}
+            )
+            _guest, guest_session = person(f"visitante{t}")
+            tables.append(
+                {
+                    "id": str(table.pk),
+                    "clients": clients,
+                    "locked_token": str(locked.pk),
+                    "join_path": reverse("tables:join", args=[invite.code]),
+                    "guest": guest_session,
+                }
+            )
         self.stdout.write(json.dumps({"base": base, "tables": tables}))

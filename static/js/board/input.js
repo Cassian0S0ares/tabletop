@@ -4,6 +4,7 @@
 //  - 2 dedos: pinça (zoom) e deslocamento
 //  - no toque, o token fica ACIMA do dedo para não ser coberto por ele
 
+import { toast } from "./dom.js";
 import { visualRect } from "./state.js";
 
 const DRAG_THRESHOLD = 6; // px
@@ -150,7 +151,9 @@ export function attachInput(canvas, store, renderer, actions) {
     if (movable) {
       gesture = { type: "press", id: hit.id, sx: p.x, sy: p.y, ox: hit.x, oy: hit.y, touch: e.pointerType === "touch" };
     } else {
-      gesture = { type: "pan", lx: p.x, ly: p.y };
+      // Tentou arrastar um item que não pode mover (travado): avisa no primeiro movimento (§9.4)
+      const blocked = hit && !hit.can_move && hit.kind !== "map_image" && !store.readOnly ? hit : null;
+      gesture = { type: "pan", lx: p.x, ly: p.y, sx: p.x, sy: p.y, blocked };
       canvas.classList.add("dragging");
     }
   });
@@ -214,6 +217,11 @@ export function attachInput(canvas, store, renderer, actions) {
       return;
     }
     if (gesture.type === "pan") {
+      if (gesture.blocked && Math.hypot(p.x - gesture.sx, p.y - gesture.sy) > DRAG_THRESHOLD) {
+        const item = gesture.blocked;
+        gesture.blocked = null;
+        toast(item.locked ? `“${item.name}” está travado: só o mestre move.` : `Você não pode mover “${item.name}”.`, true);
+      }
       store.view.ox += p.x - gesture.lx;
       store.view.oy += p.y - gesture.ly;
       gesture.lx = p.x;
