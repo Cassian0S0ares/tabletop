@@ -1,8 +1,14 @@
-![Tabletop](docs/assets/tabletop-banner.svg)
+![Tabletop — Mesa virtual de RPG para D&D 5e](docs/assets/tabletop-banner.svg)
 
-O **Tabletop** é uma mesa virtual de **Dungeons & Dragons 5e**, pensada para a edição de 2024. O mestre prepara os mapas, coloca os tokens e convida até seis jogadores por link ou código. Durante a sessão, todo mundo acompanha o mesmo mapa no navegador. Se alguém arrastar um token ou marcar uma área de efeito, a mudança aparece nas outras telas.
+<p align="center">
+  <a href="#como-rodar"><strong>Montar uma mesa</strong></a> ·
+  <a href="#a-mesa">A mesa</a> ·
+  <a href="#áreas-de-efeito">Áreas de efeito</a> ·
+  <a href="#arquitetura">Arquitetura</a> ·
+  <a href="docs/ESPECIFICACAO.md">Especificação</a>
+</p>
 
-[A mesa](#a-mesa) · [Áreas de efeito](#áreas-de-efeito) · [Como rodar](#como-rodar) · [Arquitetura](#arquitetura) · [Especificação](docs/ESPECIFICACAO.md)
+O **Tabletop** é uma mesa virtual de **Dungeons & Dragons 5e**, pensada para a edição de 2024. O mestre prepara os mapas, coloca os tokens e chama até seis jogadores por link ou código. Quando alguém move um token ou marca uma área de efeito, a mudança aparece no mapa de todo mundo.
 
 ## A mesa
 
@@ -10,10 +16,10 @@ A mesa pode ter vários mapas preparados. O mestre escolhe qual fica ativo para 
 
 | Na mesa | Mestre | Jogador |
 | --- | --- | --- |
-| **Preparar o mapa** | Cria e alterna mapas. Adiciona fundos, objetos e tokens e escolhe o que fica visível. | Vê o mapa ativo e os itens que o mestre deixou visíveis. |
+| **Preparar o mapa** | Monta cenários com fundos, objetos e tokens. Escolhe o mapa ativo e o que fica visível. | Acompanha o mapa ativo e os itens visíveis. |
 | **Ajustar itens** | Move, gira e redimensiona qualquer item. | Move, gira e redimensiona itens visíveis e destravados. Pode travar ou destravar itens visíveis. |
-| **Personalizar tokens** | Define quais jogadores controlam cada token e troca suas imagens. | Envia imagens para a biblioteca e pode trocar a imagem de um token visível e destravado que controla. |
-| **Marcar áreas** | Posiciona áreas no mapa e pode gerenciar as áreas da mesa. | Lança a partir de um token que controla e gerencia as áreas que criou. |
+| **Personalizar tokens** | Distribui o controle dos tokens e troca suas imagens. | Envia imagens à biblioteca e troca a de tokens visíveis e destravados que controla. |
+| **Marcar áreas** | Posiciona e gerencia qualquer área da mesa. | Lança a partir de um token que controla e gerencia as próprias áreas. |
 
 ## Áreas de efeito
 
@@ -89,21 +95,7 @@ Para hospedar a aplicação, use um servidor ASGI com HTTPS/WSS, armazenamento p
 
 O navegador desenha o tabuleiro em **Canvas**. O **Django** serve as páginas e a API, e **Django Channels** mantém a conexão WebSocket. As duas entradas usam os mesmos serviços para aplicar as permissões e gravar mudanças.
 
-```mermaid
-flowchart TD
-    accTitle: Arquitetura do Tabletop
-    accDescr: O navegador usa HTTP e WebSocket. O servidor aplica as regras nos serviços, grava no banco e difunde eventos pela camada de canais.
-    Board["Navegador · Canvas"]
-    Board <-->|HTTP e WebSocket| Server["Django + Channels"]
-    Server --> Services["Serviços · permissões e regras da mesa"]
-    Server <-->|Eventos da mesa| Events["Camada de canais · memória ou Redis"]
-    Services <-->|Estado persistido| DB[("SQLite ou PostgreSQL")]
-
-    classDef board fill:#243840,stroke:#6d8883,color:#f2e8d2
-    classDef backend fill:#182830,stroke:#6d8883,color:#e0e8de
-    class Board board
-    class Server,Services,Events,DB backend
-```
+![O navegador se conecta ao Django e ao Channels por HTTP e WebSocket. A camada de canais usa Redis ou memória para distribuir eventos da mesa. Os serviços aplicam as regras e persistem o estado em SQLite ou PostgreSQL.](docs/assets/architecture.svg)
 
 Durante o arrasto, o WebSocket distribui prévias da posição. Ao soltar o item, o servidor valida e grava a posição final. Na reconexão, o cliente recebe o estado atual da mesa. [Protocolo e fluxo de reconexão](docs/ESPECIFICACAO.md#7-contratos-de-comunicação-em-tempo-real)
 
