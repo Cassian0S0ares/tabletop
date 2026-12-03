@@ -19,6 +19,10 @@ urlpatterns = [
     path(f"{T}/api/itens/<uuid:item_id>/ajustar/", api.item_adjust, name="api-item-adjust"),
     path(f"{T}/api/itens/<uuid:item_id>/mover/", api.item_move, name="api-item-move"),
     path(f"{T}/api/itens/<uuid:item_id>/imagem/", api.item_set_image, name="api-item-image"),
-    path(f"{T}/api/itens/<uuid:item_id>/condicoes/", api.item_set_conditions, name="api-item-conditions"),
+    path(
+        f"{T}/api/itens/<uuid:item_id>/condicoes/",
+        api.item_set_conditions,
+        name="api-item-conditions",
+    ),
     path(f"{T}/api/itens/<uuid:item_id>/duplicar/", api.item_duplicate, name="api-item-duplicate"),
 ]

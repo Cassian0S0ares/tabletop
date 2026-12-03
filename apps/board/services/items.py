@@ -14,9 +14,9 @@ from django.db.models import Max
 
 from apps.tables.models import TableMember
 
+from .. import conditions as conditions_catalog
 from .. import leases, permissions, realtime
 from ..models import Asset, ItemControl, Map, MapItem
-from .. import conditions as conditions_catalog
 from . import areas
 from .common import MAX_ITEMS_PER_MAP, bump_seq, get_active_map, lock_table
 from .errors import BoardError
