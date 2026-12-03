@@ -31,18 +31,44 @@
   <h2>Convite</h2>
   <div class="card">
     {% if invite %}
-      <p class="muted small">Código (vale até {{ invite.expires_at|date:"d/m/Y H:i" }}):</p>
+      <p class="muted small">Código ({% if invite.expires_at %}vale até {{ invite.expires_at|date:"d/m/Y H:i" }}{% else %}sem prazo{% endif %}{% if invite.max_uses %} · usado {{ invite.uses }} de {{ invite.max_uses }}{% endif %}):</p>
       <p><span class="code">{{ invite.code }}</span></p>
       <p class="small">Link: <a href="{% url 'tables:join' invite.code %}">{{ request.scheme }}://{{ request.get_host }}{% url 'tables:join' invite.code %}</a></p>
       <div class="row">
-        <form class="inline" method="post" action="{% url 'tables:invite-create' table.pk %}">{% csrf_token %}
-          <button class="btn btn-ghost" type="submit">Gerar novo (revoga o atual)</button></form>
         <form class="inline" method="post" action="{% url 'tables:invite-revoke' table.pk %}">{% csrf_token %}
           <button class="btn btn-ghost" type="submit">Revogar</button></form>
       </div>
+      <details class="invite-new"><summary>Gerar novo (revoga o atual)</summary>
+        <form class="invite-form" method="post" action="{% url 'tables:invite-create' table.pk %}">{% csrf_token %}
+        <label>Validade
+          <select name="validity_days">
+            <option value="1">1 dia</option>
+            <option value="7" selected>7 dias</option>
+            <option value="30">30 dias</option>
+            <option value="0">Sem prazo</option>
+          </select></label>
+        <label>Limite de usos
+          <select name="max_uses">
+            <option value="" selected>Sem limite</option>
+            {% for n in "123456" %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+          </select></label>
+        <button class="btn btn-ghost" type="submit">Gerar novo</button></form>
+      </details>
     {% else %}
       <p class="muted">Nenhum convite ativo.</p>
-      <form method="post" action="{% url 'tables:invite-create' table.pk %}">{% csrf_token %}
+      <form class="invite-form" method="post" action="{% url 'tables:invite-create' table.pk %}">{% csrf_token %}
+        <label>Validade
+          <select name="validity_days">
+            <option value="1">1 dia</option>
+            <option value="7" selected>7 dias</option>
+            <option value="30">30 dias</option>
+            <option value="0">Sem prazo</option>
+          </select></label>
+        <label>Limite de usos
+          <select name="max_uses">
+            <option value="" selected>Sem limite</option>
+            {% for n in "123456" %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+          </select></label>
         <button class="btn" type="submit">Gerar convite</button></form>
     {% endif %}
   </div>

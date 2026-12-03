@@ -296,3 +296,17 @@ def test_invite_model_usability():
     assert Invite(expires_at=now + timedelta(days=1)).is_usable()
     assert not Invite(expires_at=now - timedelta(days=1)).is_usable()
     assert not Invite(max_uses=2, uses=2).is_usable()
+
+
+def test_invite_options_validity_and_uses(client, dm_user, table):
+    from apps.tables.models import Invite
+
+    client.force_login(dm_user)
+    url = reverse("tables:invite-create", args=[table.pk])
+    client.post(url, {"validity_days": "0", "max_uses": "3"})
+    invite = Invite.objects.filter(table=table, revoked_at__isnull=True).get()
+    assert invite.expires_at is None and invite.max_uses == 3
+    client.post(url, {"validity_days": "999", "max_uses": "abc"})  # inválidos: padrão
+    invite = Invite.objects.filter(table=table, revoked_at__isnull=True).get()
+    assert invite.max_uses is None
+    assert invite.expires_at > timezone.now() + timedelta(days=6)

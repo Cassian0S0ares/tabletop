@@ -45,3 +45,8 @@ input:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outl
   padding: 10px 14px; border-radius: 8px; border: 1px dashed var(--line); user-select: all; }
 .inline { display: inline; margin: 0; }
 @media (max-width: 480px) { .container { padding: 14px 12px 40px; } .btn { width: 100%; } .row .btn, .inline .btn { width: auto; } }
+
+.invite-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 8px; }
+.invite-form label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); }
+.invite-new { margin-top: 10px; }
+.invite-new summary { cursor: pointer; color: var(--muted); }

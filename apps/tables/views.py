@@ -143,7 +143,11 @@ def table_delete(request, table_id):
 @require_POST
 def invite_create(request, table_id):
     member = _dm_or_403(request, table_id)
-    services.create_invite(member)
+    # Validade e limite de usos opcionais (RF-023); valores fora da lista usam o padrão
+    validity = {"1": 1, "7": 7, "30": 30, "0": 0}.get(request.POST.get("validity_days", ""))
+    uses = request.POST.get("max_uses", "")
+    max_uses = int(uses) if uses.isdigit() and 1 <= int(uses) <= 50 else None
+    services.create_invite(member, validity_days=validity, max_uses=max_uses)
     messages.success(request, "Novo convite gerado. O anterior foi revogado.")
     return redirect("tables:detail", table_id=table_id)
 
