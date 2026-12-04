@@ -5,7 +5,8 @@ os eventos persistentes, cada um com o `seq` da mesa, para o cliente detectar la
 
 Comandos aceitos pelo WebSocket (os demais seguem pela API HTTP, com as mesmas regras):
   ping, sync.request, item.grab, item.drag, item.release, item.move,
-  area.create, area.update, area.confirm, area.recalculate, area.remove (consumer_areas.py)
+  area.create, area.update, area.confirm, area.recalculate, area.remove (consumer_areas.py),
+  draw.add, draw.clear
 
 Envelope do cliente: {"v": 1, "type": "...", "id": "<uuid do comando>", "payload": {...}}.
 Respostas: {"type": "ack" | "error", "reply_to": id, "payload": {...}}.
@@ -24,9 +25,9 @@ from django.core.cache import cache
 from apps.tables.models import TableMember
 from apps.tables.services import get_active_member
 
-from . import leases, permissions, presence
+from . import drawings, leases, permissions, presence
 from .consumer_areas import AreaCommandsMixin, InvalidArea
-from .models import MapItem
+from .models import Map, MapItem
 from .realtime import group_name
 from .services import items as item_services
 from .services.errors import BoardError
@@ -156,6 +157,8 @@ class BoardConsumer(AreaCommandsMixin, AsyncJsonWebsocketConsumer):
             "item.drag": self._on_drag,
             "item.release": self._on_release,
             "item.move": self._on_move,
+            "draw.add": self._on_draw_add,
+            "draw.clear": self._on_draw_clear,
             **self._area_handlers(),
         }.get(content.get("type"))
         if handler is None or not isinstance(payload, dict):
@@ -248,6 +251,34 @@ class BoardConsumer(AreaCommandsMixin, AsyncJsonWebsocketConsumer):
                 visible=lease["visible"],
             )
 
+    async def _on_draw_add(self, cmd_id, payload):
+        """Traço da caneta: guardado no cache do mapa ativo e repassado aos demais (sem `seq`)."""
+        try:
+            stroke = drawings.clean_stroke(payload)
+        except drawings.InvalidStroke as exc:
+            raise Invalid(str(exc)) from None
+        map_id = await self._active_map_id()
+        if map_id is None:
+            return await self._error(cmd_id, "forbidden", "Sem mapa ativo.")
+        stroke = await database_sync_to_async(drawings.add)(map_id, self.member_id, stroke)
+        await self._ack(cmd_id, {"stroke": stroke})
+        await self._broadcast(
+            {"type": "draw.added", "payload": {"stroke": stroke}}, exclude_self=True
+        )
+
+    async def _on_draw_clear(self, cmd_id, payload):
+        """Mestre com `all`: apaga todos os traços; senão, só os meus."""
+        everything = payload.get("all") is True
+        if everything and not self.is_dm:
+            return await self._error(cmd_id, "forbidden", "Só o mestre apaga todos os desenhos.")
+        map_id = await self._active_map_id()
+        if map_id is None:
+            return await self._error(cmd_id, "forbidden", "Sem mapa ativo.")
+        by = None if everything else self.member_id
+        await database_sync_to_async(drawings.clear)(map_id, by)
+        await self._ack(cmd_id, {})
+        await self._broadcast({"type": "draw.cleared", "payload": {"by": by}})
+
     def _cmd_key(self, cmd_id):
         return f"cmd:{self.member_id}:{cmd_id}"
 
@@ -312,6 +343,16 @@ class BoardConsumer(AreaCommandsMixin, AsyncJsonWebsocketConsumer):
             return self._error_body(WS_CODES.get(exc.code, exc.code), exc.message, exc.detail)
         item = MapItem.objects.select_related("asset").prefetch_related("controls").get(pk=item.pk)
         return {"type": "ack", "payload": {"seq": seq, "item": serialize_item(item, member)}}
+
+    @database_sync_to_async
+    def _active_map_id(self):
+        if get_active_member(self.scope["user"], self.table_id) is None:
+            return None
+        return (
+            Map.objects.filter(table_id=self.table_id, is_active=True)
+            .values_list("pk", flat=True)
+            .first()
+        )
 
     @database_sync_to_async
     def _snapshot(self):

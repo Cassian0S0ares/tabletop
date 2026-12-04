@@ -8,6 +8,7 @@ import { createAreaTool } from "./areatool.js";
 import { attachInput } from "./input.js";
 import { createLive, LiveError } from "./live.js";
 import { createPanel } from "./panel.js";
+import { createPen } from "./pen.js";
 import { createToolbar } from "./toolbar.js";
 import { createRenderer } from "./render.js";
 import { createStore } from "./state.js";
@@ -47,6 +48,7 @@ const tableId = location.pathname.match(/mesas\/([0-9a-f-]{36})/)?.[1];
 const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/mesas/${tableId}/`;
 let inputCtl = null; // preenchido por attachInput, mais abaixo
 let areaTool = null; // ferramenta de área, criada mais abaixo
+let pen = null; // caneta, criada mais abaixo
 
 function applyRemoteItem(item, map) {
   if (store.drag?.id === item.id || store.resize?.id === item.id) return; // eu mesmo estou mexendo
@@ -74,6 +76,7 @@ const live = createLive(wsUrl, {
     if (store.drag) inputCtl?.abort();
     store.load(snap);
     if (areaTool?.isOpen() && mapChanged) areaTool.close(false);
+    if (mapChanged) pen?.close();
     if (mapChanged) renderer.fit();
     store.changed("data");
   },
@@ -120,6 +123,8 @@ const live = createLive(wsUrl, {
       const isNew = !store.areas.has(p.area.id);
       store.areas.set(p.area.id, p.area);
       store.changed(isNew ? "data" : "view");
+    } else if (msg.type === "draw.added" || msg.type === "draw.cleared") {
+      pen.remote(msg);
     } else if (msg.type === "presence.update") {
       store.online = new Set(p.online);
       store.changed("data");
@@ -130,6 +135,7 @@ const live = createLive(wsUrl, {
     if (store.readOnly && store.drag) inputCtl?.abort(); // arrasto em andamento é cancelado
     // Sem conexão o servidor já descartou o preview (§3.7.6): fecha a ferramenta
     if (store.readOnly && status !== "connecting" && areaTool?.isOpen()) areaTool.close(false);
+    if (store.readOnly) pen?.close();
     showConnection(status, info);
     store.changed("data");
   },
@@ -482,9 +488,14 @@ const actions = {
   },
 
   // --- Áreas de efeito ---
-  openAreaTool: () => areaTool.open(),
+  openAreaTool: () => (pen.close(), areaTool.open()),
   closeAreaTool: () => areaTool.close(),
   areaPointer: (kind, wx, wy, e) => areaTool.pointer(kind, wx, wy, e),
+
+  // --- Caneta ---
+  openPen: () => (areaTool.close(), pen.open()),
+  closePen: () => pen.close(),
+  penPointer: (kind, wx, wy) => pen.pointer(kind, wx, wy),
 
   centerArea(area) {
     renderer.centerOn(area.origin.x, area.origin.y);
@@ -531,7 +542,7 @@ const actions = {
 // Sem conexão, nada é alterado: o servidor é a fonte da verdade e não há fila offline (§7.4).
 const WRITES = ["adjust", "commitResize", "commitRotate", "dropFile", "uploadAsset", "deleteAsset", "createItem",
   "saveItem", "toggleLock", "moveLayer", "deleteItem", "duplicateItem", "setImage", "setConditions", "createMap", "updateMap", "activateMap", "deleteMap",
-  "openAreaTool", "removeArea", "recalcArea", "overrideArea"];
+  "openAreaTool", "openPen", "removeArea", "recalcArea", "overrideArea"];
 for (const name of WRITES) {
   const fn = actions[name];
   actions[name] = (...args) => {
@@ -544,6 +555,7 @@ for (const name of WRITES) {
 // --- Ligações ---------------------------------------------------------------------------------
 inputCtl = attachInput(canvas, store, renderer, actions);
 areaTool = createAreaTool(document.querySelector(".board-main"), store, live, describe);
+pen = createPen(document.querySelector(".board-main"), store, live, describe);
 // Contagem regressiva das áreas e sumiço na hora certa, pelo relógio do servidor
 setInterval(() => {
   if ([...store.areas.values()].some((a) => a.status === "active" && a.expires_at)) {
@@ -587,6 +599,7 @@ on("btn-refresh", async () => {
 });
 on("conn", () => toast(document.getElementById("conn").title));
 on("btn-area", () => (areaTool.isOpen() ? actions.closeAreaTool() : actions.openAreaTool()));
+on("btn-pen", () => (pen.isOpen() ? actions.closePen() : actions.openPen()));
 on("btn-center", () => {
   const mine = store.myTokens().find((i) => i.kind === "token") || store.sortedItems().find((i) => i.kind === "token");
   if (!mine) return toast("Você não tem token para centralizar.");

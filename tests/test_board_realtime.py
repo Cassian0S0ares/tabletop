@@ -786,3 +786,42 @@ def test_convergence_with_concurrent_clients(
     for sim in sims:
         assert sim.state() == in_db
         assert sim.seq == current_seq(table)
+
+
+# --- Caneta ------------------------------------------------------------------------------------
+
+
+def test_pen_strokes_reach_others_persist_and_clear(
+    table, dm_member, dm_user, player_member, player_user
+):
+    stroke = {"color": "#0090FF", "width": 0.1, "points": [[1, 1], [2.5, 3.004]]}
+
+    async def scenario():
+        dm, _ = await join(dm_user, table.pk)
+        player, _ = await join(player_user, table.pk)
+        bad = await player.request("draw.add", {**stroke, "width": 9})
+        mine = await player.request("draw.add", stroke)
+        seen = await dm.next_of("draw.added")
+        await dm.request("draw.add", stroke)
+        extra, snap = await join(player_user, table.pk)
+        denied = await player.request("draw.clear", {"all": True})
+        await player.request("draw.clear", {})
+        cleared = await dm.next_of("draw.cleared")
+        extra2, after = await join(dm_user, table.pk)
+        await dm.request("draw.clear", {"all": True})
+        extra3, empty = await join(dm_user, table.pk)
+        await close_all(dm, player, extra, extra2, extra3)
+        return bad, mine, seen, snap, denied, cleared, after, empty
+
+    bad, mine, seen, snap, denied, cleared, after, empty = run(scenario())
+    assert bad["type"] == "error"
+    added = mine["payload"]["stroke"]
+    assert added["by"] == str(player_member.pk)
+    assert added["color"] == "#0090ff"
+    assert added["points"] == [[1, 1], [2.5, 3.0]]
+    assert seen["payload"]["stroke"] == added
+    assert len(snap["payload"]["drawings"]) == 2
+    assert denied["payload"]["code"] == "forbidden"
+    assert cleared["payload"] == {"by": str(player_member.pk)}
+    assert [s["by"] for s in after["payload"]["drawings"]] == [str(dm_member.pk)]
+    assert empty["payload"]["drawings"] == []

@@ -90,6 +90,10 @@ export function attachInput(canvas, store, renderer, actions) {
       const item = store.items.get(gesture.id);
       if (item) actions.cancelDrag(item); // Esc: volta ao início, nada é gravado
     }
+    if (gesture?.type === "pen") {
+      store.penDraft = null; // segundo dedo (pinça) ou Esc: descarta o traço pela metade
+      store.changed("view");
+    }
     if (gesture?.type === "drag" || gesture?.type === "press") {
       store.drag = null;
       canvas.classList.remove("dragging");
@@ -120,6 +124,12 @@ export function attachInput(canvas, store, renderer, actions) {
       const [wx, wy] = renderer.toWorld(p.x, p.y);
       gesture = { type: "area" };
       actions.areaPointer("down", wx, wy, e);
+      return;
+    }
+    if (store.tool === "pen" && !store.readOnly) {
+      const [wx, wy] = renderer.toWorld(p.x, p.y);
+      gesture = { type: "pen" };
+      actions.penPointer("down", wx, wy);
       return;
     }
     const corner = store.readOnly ? null : renderer.handleAt(p.x, p.y);
@@ -180,6 +190,11 @@ export function attachInput(canvas, store, renderer, actions) {
     if (gesture.type === "area") {
       const [wx, wy] = renderer.toWorld(p.x, p.y);
       actions.areaPointer("move", wx, wy, e);
+      return;
+    }
+    if (gesture.type === "pen") {
+      const [wx, wy] = renderer.toWorld(p.x, p.y);
+      actions.penPointer("move", wx, wy);
       return;
     }
     if (gesture.type === "rotate") {
@@ -261,6 +276,12 @@ export function attachInput(canvas, store, renderer, actions) {
       gesture = null;
       return;
     }
+    if (gesture?.type === "pen") {
+      if (e.type === "pointerup") actions.penPointer("up", 0, 0);
+      else store.penDraft = null;
+      gesture = null;
+      return;
+    }
     if (gesture?.type === "rotate") {
       const item = store.items.get(gesture.id);
       const preview = store.resize;
@@ -322,6 +343,7 @@ export function attachInput(canvas, store, renderer, actions) {
     if (e.target.matches?.("input, select, textarea")) return;
     if (e.key === "Escape") {
       if (store.tool === "area") actions.closeAreaTool();
+      else if (store.tool === "pen" && !gesture) actions.closePen();
       else cancelDrag();
     }
     if (e.key === "g" || e.key === "G") actions.toggleGrid();

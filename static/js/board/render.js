@@ -615,6 +615,24 @@ export function createRenderer(canvas, store) {
     }
   }
 
+  /** Traços da caneta (os do servidor + o que eu desenho agora). */
+  function drawStrokes() {
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const s of store.penDraft ? [...store.strokes, store.penDraft] : store.strokes) {
+      const [first, ...rest] = s.points;
+      ctx.beginPath();
+      ctx.moveTo(first[0], first[1]);
+      if (!rest.length) ctx.lineTo(first[0] + 0.001, first[1]); // um toque só vira um ponto
+      for (const [x, y] of rest) ctx.lineTo(x, y);
+      ctx.lineWidth = s.width;
+      ctx.strokeStyle = s.color;
+      ctx.stroke();
+    }
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "miter";
+  }
+
   function draw() {
     queued = false;
     pulsing = false;
@@ -654,6 +672,7 @@ export function createRenderer(canvas, store) {
 
     const areas = visibleAreas();
     drawAreas(areas);
+    drawStrokes();
 
     for (const kind of ["object", "token"]) {
       for (const item of items.filter((i) => i.kind === kind)) {

@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from apps.tables.models import Table, TableMember
 
-from .. import conditions, permissions, presence
+from .. import conditions, drawings, permissions, presence
 from ..models import AreaEffect, Asset, Map, MapItem
 
 
@@ -121,6 +121,7 @@ def build_snapshot(member: TableMember) -> dict:
             for a in Asset.objects.filter(table=table).select_related("uploaded_by")
         ],
         "areas": _areas(active_map, member),
+        "drawings": drawings.strokes(active_map.pk) if active_map else [],
         "config": {
             "px_per_square": settings.BOARD_PX_PER_SQUARE,
             "conditions": conditions.catalog_payload(),

@@ -43,7 +43,9 @@ export function createStore(snapshot) {
     online: new Set(), // ids dos participantes com a mesa aberta agora (RF-058)
     areas: new Map(), // id -> área de efeito (como o servidor mandou)
     draftArea: null, // área que EU estou posicionando (desenho local imediato)
-    tool: null, // "area" com a ferramenta de área aberta
+    tool: null, // "area" (ferramenta de área) ou "pen" (caneta)
+    strokes: [], // traços da caneta no mapa ativo
+    penDraft: null, // traço que EU estou desenhando agora
     conditionCatalog: null, // catálogo de condições do servidor, indexado por chave
     clockOffset: 0, // relógio do servidor − relógio local (ms), para a contagem regressiva
 
@@ -57,6 +59,7 @@ export function createStore(snapshot) {
       this.assets = snap.assets || [];
       this.items = new Map((snap.items || []).map((i) => [i.id, i]));
       this.areas = new Map((snap.areas || []).map((a) => [a.id, a]));
+      this.strokes = snap.drawings || [];
       if (snap.server_time) this.clockOffset = Date.parse(snap.server_time) - Date.now();
       if (!this.items.has(this.selectedId)) this.selectedId = null;
       this.drag = null;
