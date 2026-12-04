@@ -1,6 +1,6 @@
 // Barra de ações que flutua sobre o item selecionado: travar, camadas, girar (0-359°) e fundo.
 
-import { h } from "./dom.js";
+import { boardIcon, h } from "./dom.js";
 import { visualRect } from "./state.js";
 
 export function createToolbar(host, canvas, store, actions) {
@@ -42,19 +42,22 @@ export function createToolbar(host, canvas, store, actions) {
       h(
         "div",
         { class: "item-bar-row" },
-        button(item.locked ? "🔓" : "🔒", item.locked ? "Destravar" : "Travar", () => actions.toggleLock(item), { pressed: item.locked }),
+        button(boardIcon(item.locked ? "unlock" : "lock"), item.locked ? "Destravar" : "Travar", () => actions.toggleLock(item), { pressed: item.locked }),
         button("⬆", "Subir camada", () => actions.moveLayer(item, 1), { disabled: blocked || index >= last }),
         button("⬇", "Descer camada", () => actions.moveLayer(item, -1), { disabled: blocked || index <= 0 }),
         store.isDm && item.kind !== "map_image" && button("⧉", "Duplicar", () => actions.duplicateItem(item.id)),
         button("↻", "Girar", () => { showRotation = !showRotation; build(item); place(item); }, { disabled: blocked, pressed: showRotation }),
         item.kind === "map_image" &&
-          button("✋", store.editBackground ? "Parar de editar o fundo" : "Editar o fundo (mover e redimensionar)", () => {
+          button(boardIcon("move"), store.editBackground ? "Parar de editar o fundo" : "Editar o fundo (mover e redimensionar)", () => {
             store.editBackground = !store.editBackground;
             store.changed("data");
           }, { pressed: store.editBackground }),
       ),
       // replaceChildren escreveria "false" como texto: usa string vazia quando não há painel
       (showRotation && !blocked && rotationPanel(item)) || "",
+      ...(store.isDm && item.asset_id && item.kind !== "map_image" ? [
+        h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => actions.convertToMap(item) }, "Usar como fundo do mapa"),
+      ] : []),
     );
   }
 

@@ -304,7 +304,7 @@ const actions = {
   /** Arquivo solto no tabuleiro (ou enviado pelo botão). Sem (wx, wy), nunca cai sobre um item. */
   async dropFile(file, wx = null, wy = null) {
     if (!file || !file.type.startsWith("image/")) return toast("Solte um arquivo de imagem (PNG, JPEG ou WebP).", true);
-    const target = wx === null ? null : renderer.hitTest(wx, wy);
+    const target = store.isDm || wx === null ? null : renderer.hitTest(wx, wy);
     if (!target && !store.isDm) return toast("Solte a imagem sobre um token seu para usá-la nele.", true);
     if (target && !target.can_set_image) return toast("Você não pode trocar a imagem desse item.", true);
 
@@ -317,31 +317,22 @@ const actions = {
       await actions.setImage(target, asset.id);
       return toast("Imagem aplicada.");
     }
-    // Imagem de mapa: entra no tamanho natural (pixels ÷ pixels por quadrado); o mapa cresce.
-    const per = store.pxPerSquare;
-    const round2 = (v) => Math.round(v * 100) / 100;
-    const result = await attempt(() =>
-      api.createItem({
-        kind: "map_image",
-        name: file.name.replace(/\.[^.]+$/, "").slice(0, 60) || "Mapa",
-        x: 0,
-        y: 0,
-        w: round2(asset.width_px / per),
-        h: round2(asset.height_px / per),
-        asset_id: asset.id,
-        visible_to_players: true,
-        controller_ids: [],
-        expand_map: true,
-      }),
-    );
+    const added = await actions.createItem({
+      kind: "token", name: file.name.replace(/\.[^.]+$/, "").slice(0, 60) || "Personagem",
+      size: 1, asset_id: asset.id, visible: true, controllers: [],
+    }, wx === null ? undefined : [wx, wy]);
+    if (added) toast("Personagem adicionado.");
+  },
+
+  async convertToMap(item) {
+    const result = await attempt(() => api.updateItem(item.id, item.version, { kind: "map_image" }));
     if (!result) return;
     store.upsertItem(result.item);
-    if (result.map) syncMap(result.map);
-    store.editBackground = true; // já deixa pronto para ajustar o tamanho pelas alças
-    store.selectedId = result.item.id;
+    syncMap(result.map);
+    store.editBackground = true;
     renderer.fit();
     store.changed("data");
-    toast("Mapa adicionado no tamanho original. Arraste os cantos para ajustar (Shift = livre).");
+    toast("Imagem definida como fundo do mapa.");
   },
 
   async uploadAsset(file) {
@@ -360,8 +351,7 @@ const actions = {
     return true;
   },
 
-  async createItem(d) {
-    const [vx, vy] = renderer.viewCenterWorld();
+  async createItem(d, [vx, vy] = renderer.viewCenterWorld()) {
     const isToken = d.kind === "token";
     const w = isToken ? d.size : Number(d.w);
     const h = isToken ? d.size : Number(d.h);
@@ -541,7 +531,7 @@ const actions = {
 
 // Sem conexão, nada é alterado: o servidor é a fonte da verdade e não há fila offline (§7.4).
 const WRITES = ["adjust", "commitResize", "commitRotate", "dropFile", "uploadAsset", "deleteAsset", "createItem",
-  "saveItem", "toggleLock", "moveLayer", "deleteItem", "duplicateItem", "setImage", "setConditions", "createMap", "updateMap", "activateMap", "deleteMap",
+  "convertToMap", "saveItem", "toggleLock", "moveLayer", "deleteItem", "duplicateItem", "setImage", "setConditions", "createMap", "updateMap", "activateMap", "deleteMap",
   "openAreaTool", "openPen", "removeArea", "recalcArea", "overrideArea"];
 for (const name of WRITES) {
   const fn = actions[name];
@@ -612,7 +602,7 @@ on("btn-panel", () => {
   requestAnimationFrame(() => renderer.resize());
 });
 
-// Soltar uma imagem no tabuleiro: mapa novo (mestre) ou imagem de um token/objeto
+// Soltar uma imagem: o mestre cria um personagem na posição indicada.
 canvas.addEventListener("dragover", (e) => {
   if (![...(e.dataTransfer?.types || [])].includes("Files")) return;
   e.preventDefault();

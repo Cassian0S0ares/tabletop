@@ -9,6 +9,7 @@ import math
 import re
 from decimal import ROUND_FLOOR, Decimal, InvalidOperation
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
 
@@ -322,6 +323,25 @@ def update_item(member: TableMember, item_id, base_version, changes: dict) -> tu
     item = _load(member, item_id)
     _check_version(item, member, base_version)
     changes = dict(changes)
+    if changes == {"kind": MapItem.Kind.MAP_IMAGE}:
+        if not item.asset_id or item.kind == MapItem.Kind.MAP_IMAGE:
+            raise BoardError("invalid_value", "Selecione um personagem ou objeto com imagem.")
+        asset = item.asset
+        scale = max(Decimal(settings.BOARD_PX_PER_SQUARE),
+                    Decimal(max(asset.width_px, asset.height_px)) / MAX_MAP_SIDE)
+        unit = Decimal("0.01")
+        item.w = max(unit, (asset.width_px / scale).quantize(unit))
+        item.h = max(unit, (asset.height_px / scale).quantize(unit))
+        item.kind = MapItem.Kind.MAP_IMAGE
+        item.x = item.y = Decimal(0)
+        item.rotation = 0
+        item.conditions = []
+        item.controls.all().delete()
+        item.cast_areas.update(caster_token=None)
+        areas.forget_token(item.map_id, item.pk)
+        _fit_map_image(item, item.map)
+        _validate_geometry(item, item.map, free=True)
+        return _save(item, member)
     expand_map = bool(changes.pop("expand_map", False))
     unknown = set(changes) - EDITABLE_FIELDS
     if unknown:

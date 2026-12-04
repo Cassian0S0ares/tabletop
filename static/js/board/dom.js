@@ -25,3 +25,11 @@ export function toast(message, isError = false) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove("show"), 3500);
 }
+
+export function boardIcon(name) {
+  return h("img", { class: "board-icon", src: boardIconUrl(name), alt: "" });
+}
+
+export function boardIconUrl(name) {
+  return new URL(`../../img/board/${name}.svg`, import.meta.url).href;
+}

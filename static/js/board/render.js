@@ -1,6 +1,7 @@
 // Desenho do mapa em Canvas 2D. Unidade do mundo = 1 quadrado (1,5 m); origem no canto
 // superior esquerdo do mapa, x para a direita, y para baixo (como na especificação, §3.7.3).
 
+import { boardIconUrl } from "./dom.js";
 import { coveredSquares, formatRemaining, remaining, SHAPE_LABEL, tracePath } from "./areas.js";
 import { activeConditions, conditionName, visualEffects } from "./conditions.js";
 import { KIND_ORDER, SCALE_MAX, SCALE_MIN, visualRect } from "./state.js";
@@ -434,11 +435,12 @@ export function createRenderer(canvas, store) {
       ctx.lineWidth = rad * 0.28;
       ctx.strokeStyle = color;
       ctx.stroke();
-      label(glyph, bx, by + rad * 0.04, rad * scale);
+      if (glyph) label(glyph, bx, by + rad * 0.04, rad * scale);
       return bx;
     };
     shown.forEach((c, i) => {
-      const bx = badge(i, c.color, c.icon, 1.2);
+      const bx = badge(i, c.color);
+      drawIcon(c.icon, bx, by, rad * 1.45);
       if (c.level) { // exaustão: o nível aparece num cantinho do selo
         ctx.beginPath();
         ctx.arc(bx + rad * 0.75, by - rad * 0.75, rad * 0.55, 0, Math.PI * 2);
@@ -465,7 +467,7 @@ export function createRenderer(canvas, store) {
     // Junta os efeitos em linhas que cabem em MAX_W (quebra por item, nunca no meio do nome)
     const lines = [[]];
     let used = 0;
-    const widths = conds.map((c) => ctx.measureText(`${c.icon} ${conditionName(c)}`).width + 26);
+    const widths = conds.map((c) => ctx.measureText(conditionName(c)).width + 40);
     conds.forEach((c, i) => {
       if (used + widths[i] > MAX_W - PAD * 2 && lines.at(-1).length) {
         lines.push([]);
@@ -508,7 +510,8 @@ export function createRenderer(canvas, store) {
         ctx.fillStyle = c.color;
         ctx.fill();
         ctx.fillStyle = "#fff";
-        ctx.fillText(`${c.icon} ${conditionName(c)}`, px + 12, py + 1);
+        drawIcon(c.icon, px + 18, py, 14);
+        ctx.fillText(conditionName(c), px + 29, py + 1);
         px += widths[i];
       }
     });
@@ -517,8 +520,21 @@ export function createRenderer(canvas, store) {
 
   function drawBadges(item, x, y) {
     if (!store.isDm) return;
-    const marks = (item.locked ? "🔒" : "") + (item.visible_to_players === false ? "🚫" : "");
-    if (marks) label(marks, x + item.w - 0.2, y + 0.2, 0.3);
+    let bx = x + item.w - 0.18;
+    for (const mark of [item.locked && "lock", item.visible_to_players === false && "blinded"]) {
+      if (!mark) continue;
+      ctx.fillStyle = "#232925";
+      ctx.beginPath();
+      ctx.arc(bx, y + 0.18, 0.17, 0, Math.PI * 2);
+      ctx.fill();
+      drawIcon(mark, bx, y + 0.18, 0.24);
+      bx -= 0.35;
+    }
+  }
+
+  function drawIcon(name, x, y, size) {
+    const icon = image(boardIconUrl(name));
+    if (icon) ctx.drawImage(icon, x - size / 2, y - size / 2, size, size);
   }
 
   /** Aproxima a posição mostrada da última recebida (suaviza os pulos entre mensagens). */
@@ -639,13 +655,13 @@ export function createRenderer(canvas, store) {
     const animating = stepRemote();
     const { cols, rows } = store.map || { cols: 0, rows: 0 };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#142820";
+    ctx.fillStyle = "#222725";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (!store.map) return;
 
     const v = view();
     ctx.setTransform(dpr * v.scale, 0, 0, dpr * v.scale, dpr * v.ox, dpr * v.oy);
-    ctx.fillStyle = "#32473e";
+    ctx.fillStyle = "#39413b";
     ctx.fillRect(0, 0, cols, rows);
 
     const items = store.sortedItems().map(eff);
