@@ -289,3 +289,7 @@ html, body.board-body { height: 100%; overflow: hidden; overscroll-behavior: non
 .secret-viewer figcaption { font: 600 1.1rem/1.25 var(--font-display); color: var(--text); }
 .secret-viewer img { display: block; min-height: 0; max-width: min(1100px, calc(100vw - 32px)); max-height: calc(100dvh - 96px);
   object-fit: contain; background: #000; }
+.thumb .thumb-pdf { display: grid; place-items: center; width: 100%; height: 100%; font: 700 .9rem/1 var(--font-display);
+  color: #fff; background: #b3261e; }
+.secret-viewer .secret-pdf { display: block; width: min(1100px, calc(100vw - 32px)); height: calc(100dvh - 130px); border: 0; background: #fff; }
+.secret-viewer-link { padding: 8px 12px; color: var(--text); font-size: .9rem; }

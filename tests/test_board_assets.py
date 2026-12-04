@@ -238,3 +238,35 @@ def test_only_dm_uploads_secrets_and_secret_needs_image(player_member, dm_member
     with pytest.raises(BoardError) as exc:
         items.create_item(dm_member, {"kind": "secret", "name": "Carta", "x": 1, "y": 1})
     assert code_of(exc) == "invalid_value"
+
+
+PDF = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
+
+
+def test_pdf_only_as_dm_secret_and_only_in_secret_items(
+    client, login, dm_member, player_member, player_user, make_upload, mk_item
+):
+    pdf = lambda: make_upload(PDF, "carta.pdf", "application/pdf")  # noqa: E731
+    with pytest.raises(BoardError):
+        assets.upload_asset(dm_member, pdf())  # não secreto
+    with pytest.raises(BoardError):
+        assets.upload_asset(player_member, pdf(), secret=True)
+    with pytest.raises(BoardError) as exc:
+        assets.upload_asset(dm_member, make_upload(PDF[:-7], "a.pdf"), secret=True)
+    assert code_of(exc) == "invalid_image"
+
+    doc = assets.upload_asset(dm_member, pdf(), secret=True)
+    assert (doc.content_type, doc.is_secret) == ("application/pdf", True)
+    with pytest.raises(BoardError) as exc:
+        mk_item(kind="object", name="Baú", asset_id=str(doc.pk))
+    assert code_of(exc) == "invalid_value"
+
+    item = mk_item(kind="secret", name="Carta", asset_id=str(doc.pk), visible_to_players=True)
+    with pytest.raises(BoardError):  # nem vira fundo do mapa
+        items.update_item(dm_member, item.pk, item.version, {"kind": "map_image"})
+    login(player_user)
+    resp = client.get(reverse("board:media", args=[doc.pk]))
+    assert resp.status_code == 200
+    assert resp["Content-Type"] == "application/pdf"
+    assert resp["Content-Disposition"].startswith("inline")
+    assert b"".join(resp.streaming_content) == PDF

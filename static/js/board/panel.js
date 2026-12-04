@@ -42,8 +42,12 @@ function select(options, value, onChange) {
 }
 
 /** Seletor de imagem da biblioteca. `value` é o id do asset (ou null). Atualiza o destaque sozinho. */
+/** Miniatura do arquivo: a imagem, ou um selo "PDF". */
+const preview = (a) => (a.content_type === "application/pdf" ? h("span", { class: "thumb-pdf" }, "PDF") : h("img", { src: a.url, alt: "", loading: "lazy" }));
+
 function imagePicker(store, value, onPick, { allowNone = true, secret = false } = {}) {
-  const entries = store.assets.filter((a) => !secret || a.secret).map((a) => [a.id, h("img", { src: a.url, alt: "", loading: "lazy" })]);
+  // PDF só serve para segredos
+  const entries = store.assets.filter((a) => (secret ? a.secret : a.content_type !== "application/pdf")).map((a) => [a.id, preview(a)]);
   if (allowNone) entries.unshift([null, "Nenhuma"]);
   const buttons = entries.map(([id, content]) =>
     h("button", {
@@ -89,7 +93,7 @@ export function createPanel(root, store, actions) {
   function library() {
     return h("div", { class: "thumbs" }, store.assets.map((a) =>
       h("div", { class: "thumb", title: a.mine ? "Enviada por você" : `Enviada por ${store.memberName(a.uploaded_by)}` },
-        h("img", { src: a.url, alt: "", loading: "lazy" }),
+        preview(a),
         a.secret && h("span", { class: "thumb-tag", title: "Imagem secreta" }, boardIcon("hidden")),
         a.can_delete && h("button", { class: "del", type: "button", "aria-label": "Excluir imagem", onClick: () => actions.deleteAsset(a.id) }, "✕"),
       ),
@@ -189,7 +193,7 @@ export function createPanel(root, store, actions) {
         field("Rotação", select([[0, "0°"], [90, "90°"], [180, "180°"], [270, "270°"]], item.rotation, (v) => { edit.rotation = Number(v); })),
         field("Camada (z)", numberInput(item.z, (v) => { edit.z = v; }, { step: "1" }))),
       field("Cor (sem imagem)", h("input", { type: "color", value: item.color || "#7c5cff", onInput: (e) => { edit.color = e.target.value; } })),
-      field("Imagem", imagePicker(store, item.asset_id, (id) => { edit.asset_id = id; }, { allowNone: item.kind !== "map_image" && item.kind !== "secret" })),
+      field("Imagem", imagePicker(store, item.asset_id, (id) => { edit.asset_id = id; }, { allowNone: item.kind !== "map_image" && item.kind !== "secret", secret: item.kind === "secret" })),
       item.kind === "secret" && h("button", { class: "btn btn-ghost btn-sm", type: "button", onClick: () => actions.openSecret(item.id) }, "Abrir segredo"),
       check("Travado (só o mestre move)", item.locked, (v) => { edit.locked = v; }),
       check("Visível para os jogadores", item.visible_to_players, (v) => { edit.visible_to_players = v; }),
@@ -232,7 +236,7 @@ export function createPanel(root, store, actions) {
 
   /** Imagens secretas: não aparecem na biblioteca dos jogadores. */
   function secretPicker(d) {
-    const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true, onChange: async (e) => {
+    const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,application/pdf", hidden: true, onChange: async (e) => {
       const file = e.target.files[0];
       e.target.value = "";
       const asset = file && await actions.uploadAsset(file, true);
@@ -240,9 +244,10 @@ export function createPanel(root, store, actions) {
     } });
     const hasSecrets = store.assets.some((a) => a.secret);
     return field("Imagem do segredo", h("div", {},
-      hasSecrets ? imagePicker(store, d.asset_id, (id) => { d.asset_id = id; }, { allowNone: false, secret: true }) : h("p", { class: "muted small" }, "Nenhuma imagem secreta ainda."),
+      hasSecrets ? imagePicker(store, d.asset_id, (id) => { d.asset_id = id; }, { allowNone: false, secret: true }) : h("p", { class: "muted small" }, "Nenhum arquivo secreto ainda."),
       input,
-      h("button", { class: "btn btn-ghost btn-sm", type: "button", onClick: () => input.click() }, "Enviar imagem secreta")));
+      h("button", { class: "btn btn-ghost btn-sm", type: "button", onClick: () => input.click() }, "Enviar imagem ou PDF secreto"),
+      h("p", { class: "muted small" }, "PNG, JPEG, WebP ou PDF, até 10 MB.")));
   }
 
   function dmItemsTab() {

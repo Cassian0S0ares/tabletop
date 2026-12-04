@@ -30,10 +30,13 @@ PLAYER_MAX_ASSETS = 10
 TABLE_MAX_BYTES = 200 * 1024 * 1024
 UPLOADS_PER_MINUTE = 5
 
+PDF_TYPE = "application/pdf"
+
 FORMATS = {
     "PNG": ("png", "image/png"),
     "JPEG": ("jpg", "image/jpeg"),
     "WEBP": ("webp", "image/webp"),
+    "PDF": ("pdf", PDF_TYPE),
 }
 
 
@@ -77,6 +80,12 @@ def _reencode(raw: bytes) -> tuple[bytes, str, int, int]:
     return out.getvalue(), fmt, img.width, img.height
 
 
+def _check_pdf(raw: bytes) -> None:
+    """PDF não é reprocessado: confere só a assinatura do início e o marcador de fim."""
+    if b"%%EOF" not in raw[-2048:]:
+        raise BoardError("invalid_image", "PDF inválido ou incompleto.")
+
+
 def _check_rate_limit(member: TableMember) -> None:
     since = timezone.now() - timedelta(minutes=1)
     if Asset.objects.filter(uploaded_by__user_id=member.user_id, created_at__gte=since).count() >= (
@@ -97,7 +106,14 @@ def upload_asset(member: TableMember, uploaded_file, *, secret: bool = False) ->
     _check_rate_limit(member)
 
     raw = uploaded_file.read(limit + 1)
-    data, fmt, width, height = _reencode(raw)
+    if raw.startswith(b"%PDF-"):
+        # PDF só como segredo do mestre (visualizado à parte, nunca desenhado no mapa)
+        if not secret:
+            raise BoardError("invalid_image", "PDF só pode ser enviado como segredo do mestre.")
+        _check_pdf(raw)
+        data, fmt, width, height = raw, "PDF", 0, 0
+    else:
+        data, fmt, width, height = _reencode(raw)
     sha = hashlib.sha256(data).hexdigest()
 
     lock_table(member.table_id)  # serializa as checagens de cota

@@ -36,4 +36,6 @@ def media(request, asset_id):
     # O nome do arquivo é imutável (UUID), então o cache pode ser longo e só do navegador.
     response["Cache-Control"] = "private, max-age=31536000, immutable"
     response["X-Content-Type-Options"] = "nosniff"
+    if asset.content_type == "application/pdf":
+        response["Content-Disposition"] = f'inline; filename="{asset.pk}.pdf"'
     return response

@@ -19,6 +19,7 @@ from .. import conditions as conditions_catalog
 from .. import leases, permissions, realtime
 from ..models import Asset, ItemControl, Map, MapItem
 from . import areas
+from .assets import PDF_TYPE
 from .common import MAX_ITEMS_PER_MAP, bump_seq, get_active_map, lock_table
 from .errors import BoardError
 
@@ -119,6 +120,12 @@ def _get_asset(member: TableMember, asset_id) -> Asset:
     if not permissions.can_view_asset(member, asset):
         raise BoardError("not_found", "Imagem não encontrada.")
     return asset
+
+
+def _check_asset_kind(item: MapItem) -> None:
+    """PDF não é imagem: só serve para segredos (abre no visualizador, não vai ao mapa)."""
+    if item.asset and item.asset.content_type == PDF_TYPE and item.kind != MapItem.Kind.SECRET:
+        raise BoardError("invalid_value", "PDF só pode ser usado em segredos do mestre.")
 
 
 def _set_controllers(item: MapItem, member: TableMember, ids) -> None:
@@ -257,6 +264,7 @@ def create_item(member: TableMember, data: dict) -> tuple[MapItem, int]:
         raise BoardError("invalid_value", "Imagem de mapa precisa de uma imagem.")
     if kind == MapItem.Kind.SECRET and item.asset is None:
         raise BoardError("invalid_value", "Segredo precisa de uma imagem.")
+    _check_asset_kind(item)
     if "z" in data:
         item.z = int(data["z"])
     else:
@@ -332,6 +340,8 @@ def update_item(member: TableMember, item_id, base_version, changes: dict) -> tu
         if not item.asset_id or item.kind == MapItem.Kind.MAP_IMAGE:
             raise BoardError("invalid_value", "Selecione um personagem ou objeto com imagem.")
         asset = item.asset
+        item.kind = MapItem.Kind.MAP_IMAGE
+        _check_asset_kind(item)
         scale = max(
             Decimal(settings.BOARD_PX_PER_SQUARE),
             Decimal(max(asset.width_px, asset.height_px)) / MAX_MAP_SIDE,
@@ -369,6 +379,7 @@ def update_item(member: TableMember, item_id, base_version, changes: dict) -> tu
             raise BoardError("invalid_value", "Imagem de mapa precisa de uma imagem.")
         if item.kind == MapItem.Kind.SECRET and item.asset is None:
             raise BoardError("invalid_value", "Segredo precisa de uma imagem.")
+        _check_asset_kind(item)
     if expand_map and item.kind == MapItem.Kind.MAP_IMAGE:
         _fit_map_image(item, item.map)
     _validate_geometry(item, item.map, free=True)
@@ -405,6 +416,7 @@ def set_item_image(member: TableMember, item_id, asset_id, base_version) -> tupl
         raise BoardError("forbidden", "Você não pode trocar a imagem deste item.")
     _check_version(item, member, base_version)
     item.asset = _get_asset(member, asset_id)
+    _check_asset_kind(item)
     return _save(item, member)
 
 

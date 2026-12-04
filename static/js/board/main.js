@@ -364,7 +364,13 @@ const actions = {
         h("div", { class: "secret-viewer-head" },
           h("figcaption", {}, item.name),
           h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-label": "Fechar", onClick: close }, "✕")),
-        h("img", { src: item.asset_url, alt: item.name })));
+        item.asset_type === "application/pdf"
+          ? [
+            h("iframe", { class: "secret-pdf", src: item.asset_url, title: item.name }),
+            // Celulares nem sempre mostram PDF embutido: abre no leitor do aparelho
+            h("a", { class: "secret-viewer-link", href: item.asset_url, target: "_blank", rel: "noopener" }, "Abrir PDF em outra aba"),
+          ]
+          : h("img", { src: item.asset_url, alt: item.name })));
     document.addEventListener("keydown", onKey);
     document.body.append(viewer);
     viewer.querySelector("button").focus();

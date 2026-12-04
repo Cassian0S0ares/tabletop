@@ -39,6 +39,7 @@ def serialize_item(item: MapItem, member: TableMember, controller_ids: set | Non
         "z": item.z,
         "asset_id": str(item.asset_id) if item.asset_id else None,
         "asset_url": asset_url(item.asset) if item.asset_id else None,
+        "asset_type": item.asset.content_type if item.asset_id else None,
         "color": item.color,
         "locked": item.locked,
         "conditions": item.conditions or [],
@@ -65,6 +66,7 @@ def serialize_asset(asset: Asset, member: TableMember) -> dict:
         "height_px": asset.height_px,
         "uploaded_by": str(asset.uploaded_by_id),
         "secret": asset.is_secret,
+        "content_type": asset.content_type,
         "mine": asset.uploaded_by_id == member.pk,
         "can_delete": permissions.can_delete_asset(member, asset),
     }
