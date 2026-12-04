@@ -6,7 +6,7 @@ os eventos persistentes, cada um com o `seq` da mesa, para o cliente detectar la
 Comandos aceitos pelo WebSocket (os demais seguem pela API HTTP, com as mesmas regras):
   ping, sync.request, item.grab, item.drag, item.release, item.move,
   area.create, area.update, area.confirm, area.recalculate, area.remove (consumer_areas.py),
-  draw.add, draw.clear
+  draw.live, draw.add, draw.clear
 
 Envelope do cliente: {"v": 1, "type": "...", "id": "<uuid do comando>", "payload": {...}}.
 Respostas: {"type": "ack" | "error", "reply_to": id, "payload": {...}}.
@@ -157,6 +157,7 @@ class BoardConsumer(AreaCommandsMixin, AsyncJsonWebsocketConsumer):
             "item.drag": self._on_drag,
             "item.release": self._on_release,
             "item.move": self._on_move,
+            "draw.live": self._on_draw_live,
             "draw.add": self._on_draw_add,
             "draw.clear": self._on_draw_clear,
             **self._area_handlers(),
@@ -250,6 +251,18 @@ class BoardConsumer(AreaCommandsMixin, AsyncJsonWebsocketConsumer):
                 {"type": "item.released", "payload": {"item_id": item_id, "by": self.member_id}},
                 visible=lease["visible"],
             )
+
+    async def _on_draw_live(self, cmd_id, payload):
+        """Traço em andamento: só repassado aos demais (efêmero, nada é guardado)."""
+        if payload.get("cancel") is True:
+            message = {"by": self.member_id, "cancel": True}
+        else:
+            try:
+                stroke = drawings.clean_stroke(payload)
+            except drawings.InvalidStroke as exc:
+                raise Invalid(str(exc)) from None
+            message = {"by": self.member_id, "start": payload.get("start") is True, **stroke}
+        await self._broadcast({"type": "draw.live", "payload": message}, exclude_self=True)
 
     async def _on_draw_add(self, cmd_id, payload):
         """Traço da caneta: guardado no cache do mapa ativo e repassado aos demais (sem `seq`)."""

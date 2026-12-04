@@ -825,3 +825,30 @@ def test_pen_strokes_reach_others_persist_and_clear(
     assert cleared["payload"] == {"by": str(player_member.pk)}
     assert [s["by"] for s in after["payload"]["drawings"]] == [str(dm_member.pk)]
     assert empty["payload"]["drawings"] == []
+
+
+def test_pen_live_stroke_reaches_others_without_storing(table, dm_user, player_member, player_user):
+    async def scenario():
+        dm, _ = await join(dm_user, table.pk)
+        player, _ = await join(player_user, table.pk)
+        live = {"start": True, "color": "#e5484d", "width": 0.05, "points": [[1, 1], [1.5, 1]]}
+        await player.send(cmd("draw.live", live))
+        seen = await dm.next_of("draw.live")
+        await player.send(cmd("draw.live", {"cancel": True}))
+        cancel = await dm.next_of("draw.live")
+        echoed = not await player.quiet("draw.live")
+        late, snap = await join(dm_user, table.pk)
+        await close_all(dm, player, late)
+        return seen, cancel, echoed, snap
+
+    seen, cancel, echoed, snap = run(scenario())
+    assert seen["payload"] == {
+        "by": str(player_member.pk),
+        "start": True,
+        "color": "#e5484d",
+        "width": 0.05,
+        "points": [[1, 1], [1.5, 1]],
+    }
+    assert cancel["payload"] == {"by": str(player_member.pk), "cancel": True}
+    assert not echoed
+    assert snap["payload"]["drawings"] == []

@@ -635,7 +635,8 @@ export function createRenderer(canvas, store) {
   function drawStrokes() {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    for (const s of store.penDraft ? [...store.strokes, store.penDraft] : store.strokes) {
+    for (const s of [...store.strokes, ...store.liveStrokes.values(), ...(store.penDraft ? [store.penDraft] : [])]) {
+      if (!s.points.length) continue;
       const [first, ...rest] = s.points;
       ctx.beginPath();
       ctx.moveTo(first[0], first[1]);

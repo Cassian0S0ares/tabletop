@@ -123,10 +123,12 @@ const live = createLive(wsUrl, {
       const isNew = !store.areas.has(p.area.id);
       store.areas.set(p.area.id, p.area);
       store.changed(isNew ? "data" : "view");
-    } else if (msg.type === "draw.added" || msg.type === "draw.cleared") {
+    } else if (msg.type.startsWith("draw.")) {
       pen.remote(msg);
     } else if (msg.type === "presence.update") {
       store.online = new Set(p.online);
+      // Quem caiu no meio de um traço não manda o fim: some a prévia
+      for (const id of store.liveStrokes.keys()) if (!store.online.has(id)) store.liveStrokes.delete(id);
       store.changed("data");
     }
   },

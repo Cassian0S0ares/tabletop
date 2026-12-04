@@ -91,8 +91,7 @@ export function attachInput(canvas, store, renderer, actions) {
       if (item) actions.cancelDrag(item); // Esc: volta ao início, nada é gravado
     }
     if (gesture?.type === "pen") {
-      store.penDraft = null; // segundo dedo (pinça) ou Esc: descarta o traço pela metade
-      store.changed("view");
+      actions.penPointer("cancel", 0, 0);
     }
     if (gesture?.type === "drag" || gesture?.type === "press") {
       store.drag = null;
@@ -278,7 +277,7 @@ export function attachInput(canvas, store, renderer, actions) {
     }
     if (gesture?.type === "pen") {
       if (e.type === "pointerup") actions.penPointer("up", 0, 0);
-      else store.penDraft = null;
+      else actions.penPointer("cancel", 0, 0);
       gesture = null;
       return;
     }
