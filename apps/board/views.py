@@ -38,4 +38,8 @@ def media(request, asset_id):
     response["X-Content-Type-Options"] = "nosniff"
     if asset.content_type == "application/pdf":
         response["Content-Disposition"] = f'inline; filename="{asset.pk}.pdf"'
+        # O visualizador de segredos abre o PDF num iframe da própria página: libera só a
+        # mesma origem (o padrão do site é DENY / frame-ancestors 'none')
+        response["X-Frame-Options"] = "SAMEORIGIN"
+        response["Content-Security-Policy"] = "frame-ancestors 'self'"
     return response

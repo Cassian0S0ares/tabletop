@@ -269,4 +269,6 @@ def test_pdf_only_as_dm_secret_and_only_in_secret_items(
     assert resp.status_code == 200
     assert resp["Content-Type"] == "application/pdf"
     assert resp["Content-Disposition"].startswith("inline")
+    assert resp["X-Frame-Options"] == "SAMEORIGIN"  # abre no iframe do visualizador
+    assert resp["Content-Security-Policy"] == "frame-ancestors 'self'"
     assert b"".join(resp.streaming_content) == PDF
