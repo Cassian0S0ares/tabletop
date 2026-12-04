@@ -4,6 +4,7 @@ from django.shortcuts import render
 
 from apps.tables.services import get_active_member, touch_access
 
+from . import permissions
 from .models import Asset
 from .services.snapshot import build_snapshot
 
@@ -28,7 +29,8 @@ def media(request, asset_id):
         asset = Asset.objects.select_related("table").get(pk=asset_id)
     except Asset.DoesNotExist:
         raise Http404 from None
-    if get_active_member(request.user, asset.table_id) is None:
+    member = get_active_member(request.user, asset.table_id)
+    if member is None or not permissions.can_view_asset(member, asset):
         raise Http404
     response = FileResponse(asset.file.open("rb"), content_type=asset.content_type)
     # O nome do arquivo é imutável (UUID), então o cache pode ser longo e só do navegador.

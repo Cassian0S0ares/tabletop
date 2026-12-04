@@ -113,9 +113,12 @@ def _validate_geometry(item: MapItem, active_map: Map, *, free: bool) -> None:
 
 def _get_asset(member: TableMember, asset_id) -> Asset:
     try:
-        return Asset.objects.get(pk=asset_id, table_id=member.table_id)
+        asset = Asset.objects.get(pk=asset_id, table_id=member.table_id)
     except (Asset.DoesNotExist, ValueError, TypeError):
         raise BoardError("not_found", "Imagem não encontrada.") from None
+    if not permissions.can_view_asset(member, asset):
+        raise BoardError("not_found", "Imagem não encontrada.")
+    return asset
 
 
 def _set_controllers(item: MapItem, member: TableMember, ids) -> None:
@@ -252,6 +255,8 @@ def create_item(member: TableMember, data: dict) -> tuple[MapItem, int]:
         item.asset = _get_asset(member, data["asset_id"])
     if kind == MapItem.Kind.MAP_IMAGE and item.asset is None:
         raise BoardError("invalid_value", "Imagem de mapa precisa de uma imagem.")
+    if kind == MapItem.Kind.SECRET and item.asset is None:
+        raise BoardError("invalid_value", "Segredo precisa de uma imagem.")
     if "z" in data:
         item.z = int(data["z"])
     else:
@@ -327,8 +332,10 @@ def update_item(member: TableMember, item_id, base_version, changes: dict) -> tu
         if not item.asset_id or item.kind == MapItem.Kind.MAP_IMAGE:
             raise BoardError("invalid_value", "Selecione um personagem ou objeto com imagem.")
         asset = item.asset
-        scale = max(Decimal(settings.BOARD_PX_PER_SQUARE),
-                    Decimal(max(asset.width_px, asset.height_px)) / MAX_MAP_SIDE)
+        scale = max(
+            Decimal(settings.BOARD_PX_PER_SQUARE),
+            Decimal(max(asset.width_px, asset.height_px)) / MAX_MAP_SIDE,
+        )
         unit = Decimal("0.01")
         item.w = max(unit, (asset.width_px / scale).quantize(unit))
         item.h = max(unit, (asset.height_px / scale).quantize(unit))
@@ -360,6 +367,8 @@ def update_item(member: TableMember, item_id, base_version, changes: dict) -> tu
         item.asset = _get_asset(member, changes["asset_id"]) if changes["asset_id"] else None
         if item.kind == MapItem.Kind.MAP_IMAGE and item.asset is None:
             raise BoardError("invalid_value", "Imagem de mapa precisa de uma imagem.")
+        if item.kind == MapItem.Kind.SECRET and item.asset is None:
+            raise BoardError("invalid_value", "Segredo precisa de uma imagem.")
     if expand_map and item.kind == MapItem.Kind.MAP_IMAGE:
         _fit_map_image(item, item.map)
     _validate_geometry(item, item.map, free=True)

@@ -72,6 +72,17 @@ def can_manage_board(member: TableMember) -> bool:
     return _active(member) and member.is_dm
 
 
+def can_view_asset(member: TableMember, asset: Asset) -> bool:
+    """Imagem secreta: o jogador só a vê se a enviou ou se um item visível do mapa ativo a usa."""
+    if not _active(member):
+        return False
+    if member.is_dm or not asset.is_secret or asset.uploaded_by_id == member.pk:
+        return True
+    return MapItem.objects.filter(
+        asset=asset, visible_to_players=True, map__is_active=True, map__table_id=asset.table_id
+    ).exists()
+
+
 def can_delete_asset(member: TableMember, asset: Asset) -> bool:
     return _active(member) and (member.is_dm or asset.uploaded_by_id == member.pk)
 

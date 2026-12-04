@@ -337,13 +337,37 @@ const actions = {
     toast("Imagem definida como fundo do mapa.");
   },
 
-  async uploadAsset(file) {
-    const result = await attempt(() => api.uploadAsset(file));
-    if (!result) return false;
-    if (!store.asset(result.asset.id)) store.assets.unshift(result.asset);
+  /** Envia para a biblioteca. `secret`: só o mestre vê até um segredo visível usá-la. */
+  async uploadAsset(file, secret = false) {
+    const result = await attempt(() => api.uploadAsset(file, secret));
+    if (!result) return null;
+    const known = store.asset(result.asset.id);
+    if (known) Object.assign(known, result.asset);
+    else store.assets.unshift(result.asset);
     toast("Imagem enviada.");
     store.changed("data");
-    return true;
+    return result.asset;
+  },
+
+  /** Abre a imagem do segredo em tela cheia (para quem enxerga o item no mapa). */
+  openSecret(id) {
+    const item = store.items.get(id);
+    if (!item?.asset_url) return;
+    document.querySelector(".secret-viewer")?.remove();
+    const close = () => {
+      viewer.remove();
+      document.removeEventListener("keydown", onKey);
+    };
+    const onKey = (e) => e.key === "Escape" && close();
+    const viewer = h("div", { class: "secret-viewer", role: "dialog", "aria-modal": "true", "aria-label": item.name, onClick: (e) => e.target === viewer && close() },
+      h("figure", {},
+        h("div", { class: "secret-viewer-head" },
+          h("figcaption", {}, item.name),
+          h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-label": "Fechar", onClick: close }, "✕")),
+        h("img", { src: item.asset_url, alt: item.name })));
+    document.addEventListener("keydown", onKey);
+    document.body.append(viewer);
+    viewer.querySelector("button").focus();
   },
 
   async deleteAsset(id) {

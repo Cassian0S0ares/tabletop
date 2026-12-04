@@ -5,7 +5,7 @@ import { indexCatalog } from "./conditions.js";
 
 export const SCALE_MIN = 8; // pixels por quadrado
 export const SCALE_MAX = 140;
-export const KIND_ORDER = { map_image: 0, object: 1, token: 2 };
+export const KIND_ORDER = { map_image: 0, object: 1, secret: 1.5, token: 2 };
 
 /** Caixa envolvente que o item ocupa: ele gira em torno do centro, então cresce com o ângulo. */
 export function visualRect(item) {
@@ -80,7 +80,7 @@ export function createStore(snapshot) {
       return this.items.get(this.selectedId) || null;
     },
     myTokens() {
-      return this.sortedItems().filter((i) => i.can_move && i.kind !== "map_image");
+      return this.sortedItems().filter((i) => i.can_move && i.kind !== "map_image" && i.kind !== "secret");
     },
     upsertItem(item) {
       this.items.set(item.id, item);

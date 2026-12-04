@@ -86,9 +86,11 @@ def _check_rate_limit(member: TableMember) -> None:
 
 
 @transaction.atomic
-def upload_asset(member: TableMember, uploaded_file) -> Asset:
+def upload_asset(member: TableMember, uploaded_file, *, secret: bool = False) -> Asset:
     if not member.is_active:
         raise BoardError("forbidden", "Sem acesso à mesa.")
+    if secret and not member.is_dm:
+        raise BoardError("forbidden", "Só o mestre envia segredos.")
     limit = DM_MAX_BYTES if member.is_dm else PLAYER_MAX_BYTES
     if uploaded_file.size > limit:
         raise BoardError("invalid_image", f"O arquivo passa do limite de {_mb(limit)}.")
@@ -100,8 +102,11 @@ def upload_asset(member: TableMember, uploaded_file) -> Asset:
 
     lock_table(member.table_id)  # serializa as checagens de cota
     existing = Asset.objects.filter(table_id=member.table_id, sha256=sha).first()
-    if existing is not None:
-        return existing  # mesma imagem já enviada nesta mesa: reaproveita
+    if existing is not None:  # mesma imagem já enviada nesta mesa: reaproveita
+        if secret and not existing.is_secret:
+            existing.is_secret = True
+            existing.save(update_fields=["is_secret"])
+        return existing
 
     if not member.is_dm:
         mine = Asset.objects.filter(uploaded_by=member).count()
@@ -122,6 +127,7 @@ def upload_asset(member: TableMember, uploaded_file) -> Asset:
         height_px=height,
         size_bytes=len(data),
         sha256=sha,
+        is_secret=secret,
     )
     asset.file.save(f"{uuid.uuid4().hex}.{ext}", ContentFile(data), save=False)
     asset.save()

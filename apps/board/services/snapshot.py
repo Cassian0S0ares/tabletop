@@ -64,6 +64,7 @@ def serialize_asset(asset: Asset, member: TableMember) -> dict:
         "width_px": asset.width_px,
         "height_px": asset.height_px,
         "uploaded_by": str(asset.uploaded_by_id),
+        "secret": asset.is_secret,
         "mine": asset.uploaded_by_id == member.pk,
         "can_delete": permissions.can_delete_asset(member, asset),
     }
@@ -119,6 +120,7 @@ def build_snapshot(member: TableMember) -> dict:
         "assets": [
             serialize_asset(a, member)
             for a in Asset.objects.filter(table=table).select_related("uploaded_by")
+            if not a.is_secret or permissions.can_view_asset(member, a)
         ],
         "areas": _areas(active_map, member),
         "drawings": drawings.strokes(active_map.pk) if active_map else [],

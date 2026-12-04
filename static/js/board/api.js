@@ -32,9 +32,10 @@ export function createApi(base, csrf) {
 
   return {
     state: () => request("GET", "estado/"),
-    uploadAsset(file) {
+    uploadAsset(file, secret = false) {
       const form = new FormData();
       form.append("file", file);
+      if (secret) form.append("secret", "1");
       return request("POST", "imagens/", { form });
     },
     deleteAsset: (id) => request("DELETE", `imagens/${id}/`),

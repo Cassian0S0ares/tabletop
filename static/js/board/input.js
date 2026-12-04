@@ -157,12 +157,13 @@ export function attachInput(canvas, store, renderer, actions) {
     store.changed("data");
     // Sem conexão (somente leitura) ou com um movimento ainda sem resposta: só desloca o mapa
     const movable = hit && hit.can_move && !store.pending.has(hit.id) && !store.readOnly;
+    const tap = hit?.kind === "secret" ? hit.id : null; // tocar (sem arrastar) abre o segredo
     if (movable) {
-      gesture = { type: "press", id: hit.id, sx: p.x, sy: p.y, ox: hit.x, oy: hit.y, touch: e.pointerType === "touch" };
+      gesture = { type: "press", id: hit.id, sx: p.x, sy: p.y, ox: hit.x, oy: hit.y, touch: e.pointerType === "touch", tap };
     } else {
       // Tentou arrastar um item que não pode mover (travado): avisa no primeiro movimento (§9.4)
-      const blocked = hit && !hit.can_move && hit.kind !== "map_image" && !store.readOnly ? hit : null;
-      gesture = { type: "pan", lx: p.x, ly: p.y, sx: p.x, sy: p.y, blocked };
+      const blocked = hit && !hit.can_move && hit.kind !== "map_image" && hit.kind !== "secret" && !store.readOnly ? hit : null;
+      gesture = { type: "pan", lx: p.x, ly: p.y, sx: p.x, sy: p.y, blocked, tap };
       canvas.classList.add("dragging");
     }
   });
@@ -316,6 +317,9 @@ export function attachInput(canvas, store, renderer, actions) {
       else if (item) actions.cancelDrag(item); // cancelado: volta ao início
       return;
     }
+    const tapped = gesture?.tap && e.type === "pointerup" &&
+      (gesture.type === "press" || Math.hypot(gesture.lx - gesture.sx, gesture.ly - gesture.sy) < DRAG_THRESHOLD);
+    if (tapped) actions.openSecret(gesture.tap);
     if (pointers.size === 0) {
       gesture = null;
       canvas.classList.remove("dragging");

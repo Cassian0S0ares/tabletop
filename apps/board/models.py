@@ -22,6 +22,8 @@ class Asset(models.Model):
     height_px = models.PositiveIntegerField()
     size_bytes = models.PositiveIntegerField()
     sha256 = models.CharField(max_length=64)
+    # Segredo do mestre: jogadores só recebem a imagem quando um item visível a usa.
+    is_secret = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -66,6 +68,7 @@ class MapItem(models.Model):
         MAP_IMAGE = "map_image", "Imagem de mapa"
         TOKEN = "token", "Token"
         OBJECT = "object", "Objeto"
+        SECRET = "secret", "Segredo do mestre"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     map = models.ForeignKey(Map, on_delete=models.CASCADE, related_name="items")

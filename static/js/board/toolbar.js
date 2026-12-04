@@ -55,7 +55,7 @@ export function createToolbar(host, canvas, store, actions) {
       ),
       // replaceChildren escreveria "false" como texto: usa string vazia quando não há painel
       (showRotation && !blocked && rotationPanel(item)) || "",
-      ...(store.isDm && item.asset_id && item.kind !== "map_image" ? [
+      ...(store.isDm && item.asset_id && item.kind !== "map_image" && item.kind !== "secret" ? [
         h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => actions.convertToMap(item) }, "Usar como fundo do mapa"),
       ] : []),
     );

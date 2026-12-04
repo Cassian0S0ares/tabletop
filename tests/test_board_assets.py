@@ -200,3 +200,41 @@ def test_removed_member_loses_media_access(
     table_services.remove_member(dm_member, player_member.pk)
     login(player_user)
     assert client.get(reverse("board:media", args=[asset.pk])).status_code == 404
+
+
+# --- Segredos do mestre ------------------------------------------------------------------------
+
+
+def test_secret_image_hidden_from_players_until_revealed(
+    client, login, dm_member, player_member, player_user, make_upload, mk_item
+):
+    from apps.board.services.snapshot import build_snapshot
+
+    secret = assets.upload_asset(dm_member, make_upload(), secret=True)
+    url = reverse("board:media", args=[secret.pk])
+    item = mk_item(kind="secret", name="Carta", asset_id=str(secret.pk), visible_to_players=False)
+    login(player_user)
+
+    assert client.get(url).status_code == 404
+    snap = build_snapshot(player_member)
+    assert str(secret.pk) not in {a["id"] for a in snap["assets"]}
+    assert snap["items"] == []
+    with pytest.raises(BoardError) as exc:  # nem adivinhando o id dá para pôr no próprio token
+        items._get_asset(player_member, secret.pk)
+    assert code_of(exc) == "not_found"
+
+    items.update_item(dm_member, item.pk, item.version, {"visible_to_players": True})
+    assert client.get(url).status_code == 200
+    snap = build_snapshot(player_member)
+    assert snap["items"][0]["kind"] == "secret"
+    assert snap["items"][0]["asset_url"] == url
+    assert build_snapshot(dm_member)["assets"][0]["secret"] is True
+
+
+def test_only_dm_uploads_secrets_and_secret_needs_image(player_member, dm_member, make_upload):
+    with pytest.raises(BoardError) as exc:
+        assets.upload_asset(player_member, make_upload(), secret=True)
+    assert code_of(exc) == "forbidden"
+    with pytest.raises(BoardError) as exc:
+        items.create_item(dm_member, {"kind": "secret", "name": "Carta", "x": 1, "y": 1})
+    assert code_of(exc) == "invalid_value"

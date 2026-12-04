@@ -84,7 +84,7 @@ def asset_upload(request, member):
     upload = request.FILES.get("file")
     if upload is None:
         raise BoardError("invalid_image", "Nenhum arquivo enviado.")
-    asset = assets.upload_asset(member, upload)
+    asset = assets.upload_asset(member, upload, secret=request.POST.get("secret") == "1")
     return {"asset": serialize_asset(asset, member)}
 
 

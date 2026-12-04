@@ -270,6 +270,43 @@ export function createRenderer(canvas, store) {
     label(initials(item.name), x + item.w / 2, y + item.h / 2, Math.min(item.w, item.h) * 0.4);
   }
 
+  /** Segredo do mestre: no mapa aparece só um pergaminho; a imagem abre ao tocar. */
+  function drawSecret(item, x, y) {
+    const s = Math.min(item.w, item.h);
+    ctx.save();
+    ctx.translate(x + item.w / 2, y + item.h / 2);
+    ctx.rotate((item.rotation * Math.PI) / 180);
+    const w = s * 0.62;
+    const hh = s * 0.8;
+    const fold = s * 0.18;
+    ctx.beginPath();
+    ctx.moveTo(-w / 2, -hh / 2);
+    ctx.lineTo(w / 2 - fold, -hh / 2);
+    ctx.lineTo(w / 2, -hh / 2 + fold);
+    ctx.lineTo(w / 2, hh / 2);
+    ctx.lineTo(-w / 2, hh / 2);
+    ctx.closePath();
+    ctx.fillStyle = "#efe3c2";
+    ctx.fill();
+    ctx.lineWidth = s * 0.04;
+    ctx.strokeStyle = item.color || "#7a5c2e";
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const ly = -hh / 2 + fold + s * 0.1 + i * s * 0.14;
+      ctx.moveTo(-w / 2 + s * 0.1, ly);
+      ctx.lineTo(w / 2 - s * 0.1, ly);
+    }
+    ctx.lineWidth = s * 0.03;
+    ctx.stroke();
+    ctx.beginPath(); // lacre
+    ctx.arc(0, hh / 2 - s * 0.14, s * 0.1, 0, Math.PI * 2);
+    ctx.fillStyle = "#b3261e";
+    ctx.fill();
+    ctx.restore();
+    pill(item.name, x + item.w / 2, y + item.h + 0.25, 0.28, item.color || "#c3b790");
+  }
+
   // Texto é desenhado em coordenadas de TELA: fontes de fração de pixel (mundo em quadrados)
   // são mal tratadas por alguns navegadores. `size` e a posição vêm em unidades do mundo.
   function label(text, wx, wy, size, color = "#fff") {
@@ -691,11 +728,12 @@ export function createRenderer(canvas, store) {
     drawAreas(areas);
     drawStrokes();
 
-    for (const kind of ["object", "token"]) {
+    for (const kind of ["object", "secret", "token"]) {
       for (const item of items.filter((i) => i.kind === kind)) {
         ctx.globalAlpha = ghost(item);
         const [x, y] = position(item);
         if (kind === "object") drawObject(item, x, y);
+        else if (kind === "secret") drawSecret(item, x, y);
         else drawToken(item, x, y);
         ctx.globalAlpha = 1;
         drawBadges(item, x, y);

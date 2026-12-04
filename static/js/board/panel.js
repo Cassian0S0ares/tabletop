@@ -7,8 +7,8 @@ import { activeConditions, catalogOf, conditionName, EXHAUSTION, parseCondition 
 import { boardIcon, h } from "./dom.js";
 import { canEditArea } from "./state.js";
 
-const KIND_ICON = { map_image: "map", object: "object", token: "token" };
-const KIND_LABEL = { map_image: "Fundo", object: "Objeto", token: "Personagem" };
+const KIND_ICON = { map_image: "map", object: "object", secret: "hidden", token: "token" };
+const KIND_LABEL = { map_image: "Fundo", object: "Objeto", secret: "Segredo", token: "Personagem" };
 const TOKEN_SIZES = [
   [1, "Médio (1×1)"],
   [2, "Grande (2×2)"],
@@ -42,8 +42,8 @@ function select(options, value, onChange) {
 }
 
 /** Seletor de imagem da biblioteca. `value` é o id do asset (ou null). Atualiza o destaque sozinho. */
-function imagePicker(store, value, onPick, { allowNone = true } = {}) {
-  const entries = store.assets.map((a) => [a.id, h("img", { src: a.url, alt: "", loading: "lazy" })]);
+function imagePicker(store, value, onPick, { allowNone = true, secret = false } = {}) {
+  const entries = store.assets.filter((a) => !secret || a.secret).map((a) => [a.id, h("img", { src: a.url, alt: "", loading: "lazy" })]);
   if (allowNone) entries.unshift([null, "Nenhuma"]);
   const buttons = entries.map(([id, content]) =>
     h("button", {
@@ -90,6 +90,7 @@ export function createPanel(root, store, actions) {
     return h("div", { class: "thumbs" }, store.assets.map((a) =>
       h("div", { class: "thumb", title: a.mine ? "Enviada por você" : `Enviada por ${store.memberName(a.uploaded_by)}` },
         h("img", { src: a.url, alt: "", loading: "lazy" }),
+        a.secret && h("span", { class: "thumb-tag", title: "Imagem secreta" }, boardIcon("hidden")),
         a.can_delete && h("button", { class: "del", type: "button", "aria-label": "Excluir imagem", onClick: () => actions.deleteAsset(a.id) }, "✕"),
       ),
     ));
@@ -188,7 +189,8 @@ export function createPanel(root, store, actions) {
         field("Rotação", select([[0, "0°"], [90, "90°"], [180, "180°"], [270, "270°"]], item.rotation, (v) => { edit.rotation = Number(v); })),
         field("Camada (z)", numberInput(item.z, (v) => { edit.z = v; }, { step: "1" }))),
       field("Cor (sem imagem)", h("input", { type: "color", value: item.color || "#7c5cff", onInput: (e) => { edit.color = e.target.value; } })),
-      field("Imagem", imagePicker(store, item.asset_id, (id) => { edit.asset_id = id; }, { allowNone: item.kind !== "map_image" })),
+      field("Imagem", imagePicker(store, item.asset_id, (id) => { edit.asset_id = id; }, { allowNone: item.kind !== "map_image" && item.kind !== "secret" })),
+      item.kind === "secret" && h("button", { class: "btn btn-ghost btn-sm", type: "button", onClick: () => actions.openSecret(item.id) }, "Abrir segredo"),
       check("Travado (só o mestre move)", item.locked, (v) => { edit.locked = v; }),
       check("Visível para os jogadores", item.visible_to_players, (v) => { edit.visible_to_players = v; }),
       item.kind !== "map_image" && field("Quem controla", controllersBox(edit.controller_ids, (ids) => { edit.controller_ids = ids; })),
@@ -207,22 +209,40 @@ export function createPanel(root, store, actions) {
       : h("div", { class: "grid2" }, field("Largura", numberInput(d.w, (v) => { d.w = v; }, { step: "0.25", min: "0.25" })), field("Altura", numberInput(d.h, (v) => { d.h = v; }, { step: "0.25", min: "0.25" })));
     return h("details", { class: "card-inner", open: !store.items.size },
       h("summary", {}, "Novo item"),
-      field("Tipo", select([["token", "Token (personagem/monstro)"], ["object", "Objeto"]], d.kind, (v) => {
+      field("Tipo", select([["token", "Token (personagem/monstro)"], ["object", "Objeto"], ["secret", "Segredo do mestre (imagem/documento)"]], d.kind, (v) => {
         d.kind = v;
         d.asset_id = null;
         d.w = d.h = 1;
+        d.visible = v !== "secret"; // segredo começa escondido; o mestre revela quando quiser
         render();
       })),
       field("Nome", textInput(d.name, (v) => { d.name = v; }, { placeholder: "Ex.: Goblin 1" })),
       sizeControl,
       field("Cor (sem imagem)", h("input", { type: "color", value: d.color || "#7c5cff", onInput: (e) => { d.color = e.target.value; } })),
       d.kind === "token" && field("Imagem", imagePicker(store, d.asset_id, (id) => { d.asset_id = id; }, { allowNone: true })),
+      d.kind === "secret" && secretPicker(d),
+      d.kind === "secret" && h("p", { class: "muted small" }, "No mapa aparece um pergaminho; quem o vê toca nele para abrir a imagem."),
       check("Visível para os jogadores", d.visible, (v) => { d.visible = v; }),
       d.kind !== "map_image" && field("Quem controla", controllersBox(d.controllers, (ids) => { d.controllers = ids; })),
       h("button", { class: "btn btn-sm", type: "button", onClick: async () => {
         if (await actions.createItem(d)) { d.name = ""; render(); }
       } }, "Adicionar ao mapa"),
     );
+  }
+
+  /** Imagens secretas: não aparecem na biblioteca dos jogadores. */
+  function secretPicker(d) {
+    const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true, onChange: async (e) => {
+      const file = e.target.files[0];
+      e.target.value = "";
+      const asset = file && await actions.uploadAsset(file, true);
+      if (asset) { d.asset_id = asset.id; render(); }
+    } });
+    const hasSecrets = store.assets.some((a) => a.secret);
+    return field("Imagem do segredo", h("div", {},
+      hasSecrets ? imagePicker(store, d.asset_id, (id) => { d.asset_id = id; }, { allowNone: false, secret: true }) : h("p", { class: "muted small" }, "Nenhuma imagem secreta ainda."),
+      input,
+      h("button", { class: "btn btn-ghost btn-sm", type: "button", onClick: () => input.click() }, "Enviar imagem secreta")));
   }
 
   function dmItemsTab() {

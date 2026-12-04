@@ -276,3 +276,16 @@ html, body.board-body { height: 100%; overflow: hidden; overscroll-behavior: non
   .panel { padding: 18px; }
   .panel h3 { margin-block: 22px 10px; }
 }
+
+/* Segredos do mestre */
+.thumb .thumb-tag { position: absolute; left: 2px; bottom: 2px; display: grid; place-items: center; width: 22px; height: 22px;
+  border-radius: 2px; background: rgba(15, 17, 23, .8); }
+.thumb .thumb-tag img { width: 14px; height: 14px; }
+.secret-viewer { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px;
+  background: rgba(10, 12, 16, .78); }
+.secret-viewer figure { margin: 0; display: flex; flex-direction: column; max-width: 100%; max-height: 100%;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.secret-viewer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; }
+.secret-viewer figcaption { font: 600 1.1rem/1.25 var(--font-display); color: var(--text); }
+.secret-viewer img { display: block; min-height: 0; max-width: min(1100px, calc(100vw - 32px)); max-height: calc(100dvh - 96px);
+  object-fit: contain; background: #000; }
